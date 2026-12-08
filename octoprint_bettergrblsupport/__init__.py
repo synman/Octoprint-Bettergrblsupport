@@ -231,7 +231,7 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
         self.bgsFilters = self.bgs_filters
 
         self.settingsVersion = 9
-        self.wizardVersion = 23
+        self.wizardVersion = 24
         
         self.whenConnected = time.monotonic()
         self.handshakeSent = False

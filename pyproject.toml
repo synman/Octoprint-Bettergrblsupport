@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "Better-Grbl-Support"
-version = "2.3.3rc6"
+version = "2.3.3"
 description = "Extends Octoprint to support GRBL based laser engravers and CNC machines"
 authors = [
     { name = "Shell M. Shrader", email = "shell@shellware.com" },

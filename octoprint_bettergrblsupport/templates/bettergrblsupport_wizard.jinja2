@@ -15,7 +15,15 @@
   <br>
   <h4>Release Notes - 2.3.3</h4>
   <ul>
+    <li>OctoPrint 2.0 support, with terminal filters that match its new prefixes</li>
     <li>Refactored Pause / Resume handling - should be far more reliable now</li>
+    <li>Pause picks a strategy per job: a laser stops at once, a spindle job lifts Z, controller parking is opt-in</li>
+    <li>Fixed a laser staying lit after cancel on firmware that relights it during a reset</li>
+    <li>New option turns coolant off during a pause and restores it on resume</li>
+    <li>The built-in GCode Viewer draws Grbl jobs the way Grbl runs them</li>
+    <li>Feed and power overrides apply once instead of compounding</li>
+    <li>Probes restore the distance mode, units and motion mode they found</li>
+    <li>Helpers other plugins can call, such as System Command Editor</li>
     <li>FluidNC Auto Reporting optimizations</li>
     <li>Updated FluidNC alarm and error descriptions</li>
     <li>Removed secondary reset on connect</li>
