@@ -1500,22 +1500,15 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
             return
 
         if command == "sleep":
-            self._printer.commands("$SLP")
+            self.helper_sleep()
             return
 
         if command == "unlock":
-            if self.doSmoothie:
-                self._printer.commands("M999")
-            else:
-                self._printer.commands("$X")
-                if _bgs.is_grbl_fluidnc(self) and self.fluidAutoReport:
-                    threading.Thread(target=_bgs.send_command_now, kwargs={"printer": self._printer, "logger": self._logger, "cmd": "?", "waitTime": 2}).start()
+            self.helper_unlock()
             return
 
         if command == "reset":
-            _bgs.send_command_now(self._printer, self._logger, "M999")
-            if _bgs.is_grbl_fluidnc(self) and self.fluidAutoReport:
-                threading.Thread(target=_bgs.send_command_now, kwargs={"printer": self._printer, "logger": self._logger, "cmd": "$CD", "waitTime": 2}).start()
+            self.helper_reset()
             return
 
         if command == "updateGrblSetting":
@@ -1536,32 +1529,16 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
             return flask.jsonify({'res': value})
 
         if command == "backupGrblSettings":
-            backup = _bgs.save_grbl_settings(self)
-            self._settings.set(["grblSettingsBackup"], backup)
-            # trigger_event: other open browsers re-read the settings; the caller gets the backup to show it at once
-            self._settings.save(trigger_event=True)
-            return flask.jsonify({'res': backup})
+            return flask.jsonify({'res': self.helper_backup_settings()})
 
         if command == "restoreGrblSettings":
-            settings = self._settings.get(["grblSettingsBackup"])
-
-            if settings is None or len(settings) == 0:
+            settings = self.helper_restore_settings()
+            if settings is None:
                 return
-
-            for setting in settings.split("||"):
-                if len(setting) > 0:
-                    set = setting.split("|")
-                    # self._logger.info("restoreGrblSettings: {}".format(set))
-                    command = f"${set[0]}={set[1]}"
-                    self._printer.commands(command)
-
-            time.sleep(1)
             return flask.jsonify({'res' : settings})
 
-        if command == "homing" and self._printer.is_ready() and self.grblState in ("Idle", "Alarm"):
-            self._printer.commands("$H")
-            if _bgs.is_grbl_fluidnc(self) and self.fluidAutoReport:
-                threading.Thread(target=_bgs.send_command_now, kwargs={"printer": self._printer, "logger": self._logger, "cmd": "?", "waitTime": 3}).start()
+        # a refused homing falls through, as it always has: the catch-all state check below still runs
+        if command == "homing" and self.helper_home():
             return
 
         if command == "feedRate":
@@ -1799,8 +1776,69 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
             return
 
         if command == "toggleWeak":
-            return flask.jsonify({'res' : _bgs.toggle_weak(self)})
+            return flask.jsonify({'res' : self.helper_toggle_weak()})
 
+    # Helpers for other plugins (__plugin_helpers__). They hold the code the API commands above run, so both paths
+    # send the same G-code. Helpers never touch flask.
+
+    def helper_sleep(self):
+        self._printer.commands("$SLP")
+
+    def helper_unlock(self):
+        if self.doSmoothie:
+            self._printer.commands("M999")
+        else:
+            self._printer.commands("$X")
+            if _bgs.is_grbl_fluidnc(self) and self.fluidAutoReport:
+                threading.Thread(target=_bgs.send_command_now, kwargs={"printer": self._printer, "logger": self._logger, "cmd": "?", "waitTime": 2}).start()
+
+    def helper_reset(self):
+        _bgs.send_command_now(self._printer, self._logger, "M999")
+        if _bgs.is_grbl_fluidnc(self) and self.fluidAutoReport:
+            threading.Thread(target=_bgs.send_command_now, kwargs={"printer": self._printer, "logger": self._logger, "cmd": "$CD", "waitTime": 2}).start()
+
+    def helper_home(self):
+        """Send $H. Returns False, and sends nothing, unless the printer is ready and Grbl is Idle or Alarm."""
+        if self._printer.is_ready() and self.grblState in ("Idle", "Alarm"):
+            self._printer.commands("$H")
+            if _bgs.is_grbl_fluidnc(self) and self.fluidAutoReport:
+                threading.Thread(target=_bgs.send_command_now, kwargs={"printer": self._printer, "logger": self._logger, "cmd": "?", "waitTime": 3}).start()
+            return True
+        return False
+
+    def helper_toggle_weak(self):
+        return _bgs.toggle_weak(self)
+
+    def helper_backup_settings(self):
+        """Save the Grbl settings to the backup and return the backup string."""
+        backup = _bgs.save_grbl_settings(self)
+        self._settings.set(["grblSettingsBackup"], backup)
+        # trigger_event: other open browsers re-read the settings; the caller gets the backup to show it at once
+        self._settings.save(trigger_event=True)
+        return backup
+
+    def helper_restore_settings(self):
+        """Send the backed-up settings to Grbl. Returns the backup string, or None when there is no backup."""
+        settings = self._settings.get(["grblSettingsBackup"])
+
+        if settings is None or len(settings) == 0:
+            return None
+
+        for setting in settings.split("||"):
+            if len(setting) > 0:
+                pair = setting.split("|")
+                self._printer.commands(f"${pair[0]}={pair[1]}")
+
+        time.sleep(1)
+        return settings
+
+    def helper_state(self):
+        printer = self._printer
+        return {
+            "state": self.grblState,
+            "operational": printer.is_operational() if printer else None,
+            "printing": printer.is_printing() if printer else None,
+        }
 
     def no_z_axis(self):
         # the controller has no Z axis: it would answer error:20 to any Z word
@@ -1883,6 +1921,18 @@ __plugin_pythoncompat__ = ">=3.7,<4"
 def __plugin_load__():
     global __plugin_implementation__
     __plugin_implementation__ = BetterGrblSupportPlugin()
+
+    global __plugin_helpers__
+    __plugin_helpers__ = {
+        "sleep": __plugin_implementation__.helper_sleep,
+        "unlock": __plugin_implementation__.helper_unlock,
+        "reset": __plugin_implementation__.helper_reset,
+        "home": __plugin_implementation__.helper_home,
+        "toggle_weak": __plugin_implementation__.helper_toggle_weak,
+        "backup_settings": __plugin_implementation__.helper_backup_settings,
+        "restore_settings": __plugin_implementation__.helper_restore_settings,
+        "state": __plugin_implementation__.helper_state,
+    }
 
     global __plugin_hooks__
     __plugin_hooks__ = \

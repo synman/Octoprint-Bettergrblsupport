@@ -62,6 +62,27 @@ User-visible changes in this release (the version in `pyproject.toml`):
 * **Coolant (air assist) across a pause.** A coolant change sent while paused (`M8`/`M9`, for example from an event subscription) is applied at once with the realtime coolant toggle instead of waiting for the resume. The resume puts the job's coolant back before moving. A new setting, "A pause switches coolant (air assist) off" (default off), switches it off for the pause. A cancel never switches coolant on.
 * **Status-request terminal filter also hides `Send: ? [realtime]`.**
 
+## Helpers for other plugins
+
+Other OctoPrint plugins can call a few Better Grbl Support actions in-process, with no HTTP round trip. Each helper sends the same G-code as the matching API command.
+
+```python
+helpers = self._plugin_manager.get_helpers("bettergrblsupport", "home", "state")  # dict, or None if BGS is not enabled
+if helpers and helpers["state"]()["operational"]:
+    helpers["home"]()
+```
+
+| Helper | What it does |
+|---|---|
+| `sleep` | Puts the controller to sleep (`$SLP`). |
+| `unlock` | Unlocks the controller (`$X`, or `M999` on Smoothie). |
+| `reset` | Soft-resets the controller (`M999`). |
+| `home` | Sends `$H` and returns `True`. Returns `False` and sends nothing unless the printer is ready and Grbl is Idle or Alarm. |
+| `toggle_weak` | Toggles weak laser mode and returns the new state (`None` when laser mode is off). |
+| `backup_settings` | Backs up the Grbl settings and returns the backup string. |
+| `restore_settings` | Writes the backed-up settings to Grbl and returns them, or `None` when there is no backup. |
+| `state` | Returns `{"state", "operational", "printing"}`: the Grbl state and the printer's status. |
+
 ## Documentation
 
 Visit the [Better Grbl Support Wiki](https://github.com/synman/Octoprint-Bettergrblsupport/wiki) for general instructions and workflows.  [DeepWiki](https://deepwiki.com/synman/Octoprint-Bettergrblsupport) is another good source.
