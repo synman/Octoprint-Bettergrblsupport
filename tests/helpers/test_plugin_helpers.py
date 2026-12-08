@@ -9,6 +9,7 @@ Needs OctoPrint importable: run with a rig's own interpreter, from this director
 import importlib
 import logging
 import os
+import re
 import sys
 import types
 import unittest
@@ -19,7 +20,9 @@ bgs = importlib.import_module("octoprint_bettergrblsupport")
 _bgs = importlib.import_module("octoprint_bettergrblsupport._bgs")
 
 GRBL = "[VER:1.1h.20190830:] [OPT:V,15,128]"
-HELPERS = {"sleep", "unlock", "reset", "home", "toggle_weak", "backup_settings", "restore_settings", "state"}
+HELPERS = {"sleep", "unlock", "reset", "home", "toggle_weak", "backup_settings", "restore_settings", "state", "state_values"}
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+STATE_VALUES = ["Idle", "Run", "Hold", "Jog", "Alarm", "Door", "Check", "Home", "Sleep", "Reset", "N/A"]
 
 
 class Printer:
@@ -161,6 +164,29 @@ class State(unittest.TestCase):
         p = make_plugin(None, None)
         p._printer = None
         self.assertEqual(p.helper_state(), {"state": None, "operational": None, "printing": None})
+
+
+class StateValues(unittest.TestCase):
+    def test_returns_the_state_words_in_order_and_sends_nothing(self):
+        printer = Printer()
+        self.assertEqual(make_plugin(printer=printer).helper_state_values(), STATE_VALUES)
+        self.assertEqual(printer.sent, [])
+
+    def test_returns_a_copy(self):
+        p = make_plugin()
+        first = p.helper_state_values()
+        first.append("Bogus")
+        first[0] = "Changed"
+        self.assertEqual(p.helper_state_values(), STATE_VALUES)
+
+    def test_covers_every_literal_state_the_plugin_assigns(self):
+        pattern = re.compile(r'grblState = "([^"]*)"')
+        assigned = set()
+        for name in ("__init__.py", "_bgs.py"):
+            with open(os.path.join(ROOT, "octoprint_bettergrblsupport", name), encoding="utf-8") as f:
+                assigned.update(pattern.findall(f.read()))
+        self.assertTrue(assigned, "no grblState assignments found; the scan proves nothing")
+        self.assertLessEqual(assigned, set(make_plugin().helper_state_values()))
 
 
 class PluginLoad(unittest.TestCase):

@@ -82,6 +82,9 @@ if helpers and helpers["state"]()["operational"]:
 | `backup_settings` | Backs up the Grbl settings and returns the backup string. |
 | `restore_settings` | Writes the backed-up settings to Grbl and returns them, or `None` when there is no backup. |
 | `state` | Returns `{"state", "operational", "printing"}`: the Grbl state and the printer's status. |
+| `state_values` | Returns the list of state words `state` can report (`Idle`, `Run`, `Hold`, `Jog`, `Alarm`, `Door`, `Check`, `Home`, `Sleep`, `Reset`, `N/A`), cut at `:`; other plugins use it to offer those states as choices. |
+
+Any plugin can offer the same `state_values` helper, a function with no arguments returning its state words; System Command Editor uses it to list a control's states.
 
 ## Documentation
 

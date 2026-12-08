@@ -1840,6 +1840,10 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
             "printing": printer.is_printing() if printer else None,
         }
 
+    def helper_state_values(self):
+        """The state words helper_state()["state"] can hold. A new list each call, so a caller cannot change the constant."""
+        return list(STATE_VALUES)
+
     def no_z_axis(self):
         # the controller has no Z axis: it would answer error:20 to any Z word
         self._logger.debug("ignoring Z command - the controller reports no Z axis")
@@ -1915,6 +1919,9 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
 # ("OctoPrint-PluginSkeleton"), you may define that here. Same goes for the other metadata derived from setup.py that
 # can be overwritten via __plugin_xyz__ control properties. See the documentation for that.
 
+# every word helper_state()["state"] can hold once cut at ":"
+STATE_VALUES = ("Idle", "Run", "Hold", "Jog", "Alarm", "Door", "Check", "Home", "Sleep", "Reset", "N/A")
+
 __plugin_name__ = 'Better Grbl Support'
 __plugin_pythoncompat__ = ">=3.7,<4"
 
@@ -1932,6 +1939,7 @@ def __plugin_load__():
         "backup_settings": __plugin_implementation__.helper_backup_settings,
         "restore_settings": __plugin_implementation__.helper_restore_settings,
         "state": __plugin_implementation__.helper_state,
+        "state_values": __plugin_implementation__.helper_state_values,
     }
 
     global __plugin_hooks__
