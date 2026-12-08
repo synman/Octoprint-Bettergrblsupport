@@ -31,7 +31,7 @@ Here are some of bgs's capabilities (as of v2.3.3):
 
 ## Install
 
-You need OctoPrint 1.11 or 2.0, Python 3.7 or later, and a Grbl 1.1, Grbl_Esp32 or FluidNC controller on USB serial.
+You need Python 3.7 or later, tested on OctoPrint 1.11 and 2.0, and a Grbl 1.1, Grbl_Esp32 or FluidNC controller on USB serial.
 
 1. In OctoPrint, open **Settings > Plugin Manager > Get More**, search for **Better Grbl Support** and click **Install**.
 2. Restart OctoPrint, then restart once more when BGS asks. Its first start creates and selects the `_bgs` printer profile.
