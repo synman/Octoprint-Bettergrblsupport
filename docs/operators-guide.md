@@ -23,7 +23,9 @@ BGS acts only while the printer profile `_bgs` (Better Grbl Support) is selected
 4. Set the work origin with the origin buttons. They send `G10 L20` for the axis you pick, in the active work coordinate system (`G54` and up), plus any origin offset.
 5. Optional: **Weak Laser** sends `M3 S<Weak Laser Intensity>` to aim. It works only in laser mode. Click it again to turn it off.
 6. Upload the file and select it. BGS scans it for its size and origin. It shows the size when "Notify when Job Framing size is computed" is on.
-7. In the Framing panel pick the starting position, one of 9 points, then **Draw Frame**. The head traces the job's outline at the framing feed rate.
+7. In the Framing panel pick the starting position, one of 9 points, then **Draw Frame**. The head traces the job's outline at the framing feed rate, starting from where it is now.
+   - **Frame at Job Position** appears under **Draw Frame** when the selected job has a fixed place. It moves the head to the job's lower left corner, in the job's own coordinates, and traces the outline there. It ends at that corner. In laser mode the weak laser is on for the whole move.
+   - A job has a fixed place when it says `G90` before its first X or Y move, moves on both axes, and never uses `G91`, `G20`, `G92`, `G10` or `G55` to `G59.3` (proof: `JOB_POSITION_SPOILERS` in `octoprint_bettergrblsupport/_bgs.py`, `tests/framing/test_job_framing.py`). A file uploaded before this feature is scanned again when you select it.
 8. Click **Print**. The Control tab now reads "Running".
 9. Pause, resume and cancel work from OctoPrint's buttons. See [Pause, resume and cancel](#pause-resume-and-cancel).
 
@@ -86,7 +88,7 @@ The Terminal tab lists BGS's filters, such as status requests and replies. A tic
 ## For other plugins and scripts
 
 - In-process helpers: see the README's "Helpers for other plugins".
-- REST API: `POST /api/plugin/bettergrblsupport` with a JSON `command` and an API key. Make a key under Settings > Application Keys, or your user menu > User Settings > Application Keys. Commands (proof: `get_api_commands` in `__init__.py`): `sleep`, `reset`, `unlock`, `homing`, `toggleWeak`, `cancelProbe`, `getNotifications`, `clearNotifications`, `backupGrblSettings`, `restoreGrblSettings`, `frame` (`length`, `width`), `origin` (`origin_axis`), `move` (`sessionId`, `direction`, `distance`, `axis`), `updateGrblSetting` (`id`, `value`), `feedRate` (`feed_rate`), `plungeRate` (`plunge_rate`), `powerRate` (`power_rate`).
+- REST API: `POST /api/plugin/bettergrblsupport` with a JSON `command` and an API key. Make a key under Settings > Application Keys, or your user menu > User Settings > Application Keys. Commands (proof: `get_api_commands` in `__init__.py`): `sleep`, `reset`, `unlock`, `homing`, `toggleWeak`, `cancelProbe`, `getNotifications`, `clearNotifications`, `backupGrblSettings`, `restoreGrblSettings`, `frame` (`length`, `width`), `frameJob`, `origin` (`origin_axis`), `move` (`sessionId`, `direction`, `distance`, `axis`), `updateGrblSetting` (`id`, `value`), `feedRate` (`feed_rate`), `plungeRate` (`plunge_rate`), `powerRate` (`power_rate`).
 
 ```bash
 curl -s -X POST -H "X-Api-Key: $OCTO_KEY" -H "Content-Type: application/json" \

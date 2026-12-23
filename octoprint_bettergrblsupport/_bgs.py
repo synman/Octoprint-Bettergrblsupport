@@ -1038,6 +1038,26 @@ def do_framing(_plugin, data):
 
     send_frame_end_gcode(_plugin)
 
+def do_job_framing(_plugin, bounds):
+    """Trace the job's bounding box where the job itself will run: absolute moves in the active work coordinates."""
+    _plugin._logger.debug(f"_bgs: do_job_framing bounds=[{bounds}]")
+
+    minX, minY, maxX, maxY = bounds
+    f = max(get_axes_max_rates(_plugin)) * (float(_plugin.framingPercentOfMaxSpeed) * .01)
+    jog = is_grbl_one_dot_one(_plugin)
+    # a $J= jog leaves the parser alone; the G1 lines old Grbl needs do not
+    prior = (_plugin.positioning, _plugin.grblUnits)
+
+    send_frame_init_gcode(_plugin)
+
+    # to the job's lower left corner, around the box, and back to that corner
+    for x, y in ((minX, minY), (maxX, minY), (maxX, maxY), (minX, maxY), (minX, minY)):
+        _plugin._printer.commands("{}G90 G21 X{:f} Y{:f} F{}".format("$J=" if jog else "G1 ", x, y, f))
+
+    send_frame_end_gcode(_plugin)
+    if not jog:
+        queue_cmds_and_send(_plugin, ["G91" if prior[0] == 1 else "G90", prior[1]])
+
 def send_frame_init_gcode(_plugin):
     _plugin._logger.debug("_bgs: send_frame_init_gcode")
 
@@ -2121,7 +2141,8 @@ def generate_metadata_for_file(_plugin, filename, notify=False, force=False):
 
     _plugin._logger.debug(f"_bgs: generate_metadata_for_file filename=[{filename}] notify=[{notify}] force=[{force}] processing=[{processing}] length=[{length}] width=[{width}] origin=[{origin}]")
 
-    if length is None or width is None or not origin or force:
+    # a file scanned before bgs_bounds existed has no such key: scan it again
+    if length is None or width is None or not origin or "bgs_bounds" not in metadata or force:
         _plugin._file_manager.remove_additional_metadata("local", filename, "bgs_width")
         _plugin._file_manager.remove_additional_metadata("local", filename, "bgs_length")
         _plugin._file_manager.remove_additional_metadata("local", filename, "bgs_origin")
@@ -2136,7 +2157,8 @@ def generate_metadata_for_file(_plugin, filename, notify=False, force=False):
             _plugin._plugin_manager.send_plugin_message(_plugin._identifier, dict(type="grbl_frame_size",
                                                                                  length=length,
                                                                                   width=width,
-                                                                                  origin=origin))
+                                                                                  origin=origin,
+                                                                                  jobPosition=bool(metadata.get("bgs_bounds"))))
 
 def defer_generate_metadata_for_file(_plugin, filename, notify):
     _plugin._logger.debug(f"_bgs: defer_generate_metadata_for_file filename=[{filename}] notify=[{notify}]")
@@ -2165,6 +2187,11 @@ def defer_generate_metadata_for_file(_plugin, filename, notify):
         positioning = _plugin.positioning
         origin = ""
 
+        # a job has a fixed place only when the file sets G90 before its first X/Y move and nothing in it moves
+        # that place (see JOB_POSITION_SPOILERS)
+        fixedPlace = True
+        saidAbsolute = False
+
         start = timer()
 
         with f:
@@ -2183,6 +2210,9 @@ def defer_generate_metadata_for_file(_plugin, filename, notify):
                 else:
                     command = line.upper().strip()
 
+                if JOB_POSITION_SPOILERS.search(strip_gcode_comments(command)):
+                    fixedPlace = False
+
                 # only G commands matter (except G53)
                 if not command.upper().lstrip().startswith("G") or "G53" in command.upper():
                     continue
@@ -2191,6 +2221,8 @@ def defer_generate_metadata_for_file(_plugin, filename, notify):
                 if re.search(r"G0*90(?![\d.])", command.upper()):
                     # absolute positioning
                     positioning = 0
+                    if re.search(r"G0*90(?![\d.])", strip_gcode_comments(command)):
+                        saidAbsolute = True
 
                 if re.search(r"G0*91(?![\d.])", command.upper()):
                     # relative positioning
@@ -2200,6 +2232,7 @@ def defer_generate_metadata_for_file(_plugin, filename, notify):
                 match = re.search(r".*[X]\ *(-?[\d.]+).*", command)
                 # _plugin._logger.debug("command=[{}]".format(command))
                 if match is not None:
+                    fixedPlace = fixedPlace and saidAbsolute
                     x = float(match.groups(1)[0]) if positioning == 0 else x + float(match.groups(1)[0])
                     if x < minX:
                         if not underX and x < -1:
@@ -2215,6 +2248,7 @@ def defer_generate_metadata_for_file(_plugin, filename, notify):
                 # match = re.search(r"^G([0][0123]|[0123])(\D.*[Yy]|[Yy])\ *(-?[\d.]+).*", command)
                 match = re.search(r".*[Y]\ *(-?[\d.]+).*", command)
                 if match is not None:
+                    fixedPlace = fixedPlace and saidAbsolute
                     y = float(match.groups(1)[0]) if positioning == 0 else y + float(match.groups(1)[0])
                     if y < minY:
                         if not underY and y < -1:
@@ -2242,6 +2276,11 @@ def defer_generate_metadata_for_file(_plugin, filename, notify):
         _plugin._file_manager.set_additional_metadata("local", filename, "bgs_origin", origin, overwrite=True)
         _plugin._file_manager.set_additional_metadata("local", filename, "bgs_timestamp", created, overwrite=True)
 
+        # the corners of the job in its own coordinates, kept only for a job that moves on both axes at a fixed place
+        # (False, not None: the key itself says the file was scanned for it)
+        bounds = [minX, minY, maxX, maxY] if fixedPlace and minX <= maxX and minY <= maxY else False
+        _plugin._file_manager.set_additional_metadata("local", filename, "bgs_bounds", bounds, overwrite=True)
+
         _plugin._file_manager.remove_additional_metadata("local", filename, "bgs_processing")
 
         _plugin._logger.debug(f'finished reading file=[{filename}] length=[{length}] width=[{width}] origin=[{origin}] positioning=[{positioning}] time=[{timer() - start}]')
@@ -2250,7 +2289,8 @@ def defer_generate_metadata_for_file(_plugin, filename, notify):
             _plugin._plugin_manager.send_plugin_message(_plugin._identifier, dict(type="grbl_frame_size",
                                                                              length=length,
                                                                              width=width,
-                                                                             origin=origin))
+                                                                             origin=origin,
+                                                                             jobPosition=bool(bounds)))
     except BaseException as e:
         _plugin._logger.error(f"defer_generate_metadata_for_file: [{str(e)}]")
         # never leave the file marked as being processed
@@ -2273,7 +2313,8 @@ def wait_for_metadata_processing(_plugin, filename, notify):
         _plugin._plugin_manager.send_plugin_message(_plugin._identifier, dict(type="grbl_frame_size",
                                                                             length=metadata.get("bgs_length"),
                                                                              width=metadata.get("bgs_width"),
-                                                                             origin=metadata.get("bgs_origin")))
+                                                                             origin=metadata.get("bgs_origin"),
+                                                                             jobPosition=bool(metadata.get("bgs_bounds"))))
     else:
         _plugin._file_manager.remove_additional_metadata("local", filename, "bgs_processing")
         _plugin._logger.warning("gave up waiting for metadata processing")
@@ -2373,6 +2414,31 @@ def normalize_active_filters(_plugin):
     if normalized != activeFilters:
         _plugin._logger.debug(f"_bgs: normalize_active_filters {activeFilters} -> {normalized}")
         _plugin._settings.set(["activeFilters"], normalized)
+
+# what makes a file's X/Y words mean something else than "this place in the active work coordinates": relative
+# moves (G91), inches (G20), an offset set by the file (G92, G10) and a work coordinate system the file selects
+# itself (G55 to G59.3).  G54 is the power-on default and G90.1 / G91.1 are the arc-centre modes.
+JOB_POSITION_SPOILERS = re.compile(r"G0*(91|20|92|10|5[5-9])(?!\d|\.1)|G0*92\.|G0*59\.")
+
+def strip_gcode_comments(line):
+    """The line in upper case without its ``( ... )`` and ``; ...`` comments."""
+    return re.sub(r"\(.*?\)|;.*", "", line.upper())
+
+def job_bounds(_plugin):
+    """``[minX, minY, maxX, maxY]`` of the selected job when the scan found it runs at a fixed place, else None."""
+    job = _plugin._printer.get_current_job() or {}
+    file = job.get("file") or {}
+    if not file.get("path") or file.get("origin") != "local":
+        return None
+    metadata = _plugin._file_manager.get_metadata("local", file["path"]) or {}
+    bounds = metadata.get("bgs_bounds")
+    if metadata.get("bgs_processing") == "true" or not isinstance(bounds, (list, tuple)) or len(bounds) != 4:
+        return None
+    try:
+        bounds = [float(b) for b in bounds]
+    except (TypeError, ValueError):
+        return None
+    return bounds if all(math.isfinite(b) for b in bounds) else None
 
 FRAME_ORIGINS = ("grblTopLeft", "grblTopCenter", "grblTopRight", "grblCenterLeft", "grblCenter", "grblCenterRight",
                  "grblBottomLeft", "grblBottomCenter", "grblBottomRight")

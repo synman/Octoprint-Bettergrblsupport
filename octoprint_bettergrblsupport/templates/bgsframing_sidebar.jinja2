@@ -59,5 +59,8 @@
   <span id="frame_button" style="margin: 0px 10px 10px 10px; display: inline-block; vertical-align: middle;" >
     <br>
     <button class="btn" style="width: 145px; border: 1px solid;" data-bind="enable: is_operational() && !is_printing() && state() == 'Idle' || state() == 'Check', click: function() { doFrame() }">Draw Frame</button>
+    <div style="display: none; margin-top: 6px;" data-bind="visible: jobPosition">
+      <button class="btn" style="width: 145px; border: 1px solid;" title="Trace the selected job where its own coordinates place it" data-bind="enable: is_operational() && !is_printing() && state() == 'Idle' || state() == 'Check', click: function() { doFrameJob() }">Frame at Job Position</button>
+    </div>
   </span>
 </div>

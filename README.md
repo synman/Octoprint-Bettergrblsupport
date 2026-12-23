@@ -15,7 +15,7 @@ Here are some of bgs's capabilities (as of v2.3.3):
 * Allows for full management of All Grbl settings ($$)
 * Provides rich details for all Grbl settings, messages, alarms, and errors
 * Supports Z-Probing and customization of Z-Probe settings
-* 9 Point Framing and auto generation of Framing dimensions
+* 9 Point Framing and auto generation of Framing dimensions; a job in absolute coordinates (`G90`) can also be framed where it will run
 * Detects and automatically supports Grbl 1.1 Jogging
 * Fully integrates with Octoprint Start/Pause/Resume/Cancel operations
 * Pause stops a laser at once; for a spindle it finishes the buffered moves and lifts Z (default), parks the tool with the controller's own safety-door parking (opt-in, when the controller has it), or stops at once without lifting; see [docs/pause-resume.md](docs/pause-resume.md)

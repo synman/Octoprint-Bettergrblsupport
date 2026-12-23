@@ -1499,6 +1499,7 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
             backupGrblSettings=[],
             restoreGrblSettings=[],
             frame=["length", "width"],
+            frameJob=[],
             origin=["origin_axis"],
             move=["sessionId", "direction", "distance", "axis"],
             updateGrblSetting=["id", "value"],
@@ -1641,6 +1642,20 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
                     
             _bgs.do_framing(self, data)
             self._logger.debug("frame submitted l=[{}] w=[{}] o=[{}]".format(data.get("length"), data.get("width"), data.get("origin")))
+            return
+
+        if command == "frameJob":
+            bounds = _bgs.job_bounds(self)
+            if bounds is None:
+                return flask.abort(400, "Select a job that uses absolute positioning (G90) throughout")
+
+            if abs(bounds[3] - bounds[1]) > abs(yl):
+                return flask.abort(400, "Distance exceeds Y axis limit")
+            if abs(bounds[2] - bounds[0]) > abs(xl):
+                return flask.abort(400, "Distance exceeds X axis limit")
+
+            _bgs.do_job_framing(self, bounds)
+            self._logger.debug(f"job frame submitted bounds=[{bounds}]")
             return
 
         if command == "move":

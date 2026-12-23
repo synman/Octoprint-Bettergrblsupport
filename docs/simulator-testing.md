@@ -140,6 +140,9 @@ tags OctoPrint gives each kind of line) and pins that an override is applied onc
 `Ran 96 tests` then `OK` (both OctoPrint lines). `docs/pause-resume.md`
 says what the pause ones pin.
 
+`tests/framing/test_job_framing.py` runs the same way from `<repo>/tests/framing`. It pins **Frame at Job Position**: which
+files the scan gives a fixed place, the selected job's corners, the moves the frame sends and the `frameJob` API command.
+
 Clean up: with `PYTHONDONTWRITEBYTECODE=1` nothing is written. If a run without it left
 `tests/simulator/__pycache__`, remove that one directory by its literal path.
 

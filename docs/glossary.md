@@ -27,6 +27,7 @@ Terms used in Better Grbl Support's docs.
 | **Work origin** | The point a job's coordinates start from. |
 | **WCS** | Work coordinate system, `G54` to `G59`. BGS sets the origin in the active one with `G10 L20`. |
 | **Framing** | Tracing a job's outline before cutting, to check where it lands. |
+| **Job position** | Where a job's own absolute (`G90`) coordinates put it in the active work coordinate system. **Frame at Job Position** traces the outline there. |
 | **Weak laser** | A low-power beam to aim the laser. |
 | **Z-probe** | Finding the work's top by touching a plate with the tool. |
 | **Touch plate** | The metal plate the tool touches when probing. |

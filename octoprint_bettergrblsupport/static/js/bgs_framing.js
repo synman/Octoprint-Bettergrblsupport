@@ -5,6 +5,7 @@ $(function () {
         self.loginState = parameters[0];
         self.access = parameters[1];
         self.settings = parameters[2];
+        self.printerState = parameters[3];
 
         self.length = ko.observable("100");
         self.width = ko.observable("100");
@@ -13,6 +14,20 @@ $(function () {
         self.is_operational = ko.observable(false);
 
         self.state = ko.observable("unknown");
+
+        // true when the selected job runs at a fixed place (absolute moves throughout): shows "Frame at Job Position"
+        self.jobPosition = ko.observable(false);
+
+        // the scan's answer is kept with the file, so a page that loads with a job already selected can ask for it
+        self.refreshJobPosition = function (path) {
+          if (!path || self.printerState.sd()) {
+            self.jobPosition(false);
+            return;
+          }
+          OctoPrint.files.get("local", path).done(function (file) {
+            if (self.printerState.filepath() == path) self.jobPosition(!!file.bgs_bounds);
+          });
+        };
 
         self.handleFocus = function (event, type, item) {
           window.setTimeout(function () {
@@ -37,6 +52,9 @@ $(function () {
 
           self.is_printing(self.settings.settings.plugins.bettergrblsupport.is_printing());
           self.is_operational(self.settings.settings.plugins.bettergrblsupport.is_operational());
+
+          self.printerState.filepath.subscribe(self.refreshJobPosition);
+          self.refreshJobPosition(self.printerState.filepath());
 
           var x = document.getElementsByName("frameOrigin");
 
@@ -79,16 +97,24 @@ $(function () {
             }
           }
 
+          self.sendFrame({
+            command: "frame",
+            length: self.length(),
+            width: self.width(),
+            origin: o
+          });
+        };
+
+        self.doFrameJob = function() {
+          self.sendFrame({ command: "frameJob" });
+        };
+
+        self.sendFrame = function(payload) {
           $.ajax({
             url: API_BASEURL + "plugin/bettergrblsupport",
             type: "POST",
             dataType: "json",
-            data: JSON.stringify({
-              command: "frame",
-              length: self.length(),
-              width: self.width(),
-              origin: o
-            }),
+            data: JSON.stringify(payload),
             contentType: "application/json; charset=UTF-8",
             error: function (data, status) {
               var error = JSON.parse(data.responseText).error;
@@ -119,6 +145,7 @@ $(function () {
 
             self.width(width);
             self.length(length);
+            self.jobPosition(data.jobPosition === true);
 
             // a job within a millimetre of the origin may come with no origin: keep the current selection
             var origin = data.origin ? document.getElementById(data.origin) : null;
@@ -152,7 +179,7 @@ $(function () {
 
     OCTOPRINT_VIEWMODELS.push({
         construct: BgsFramingSidebarViewModel,
-        dependencies: ["loginStateViewModel", "accessViewModel", "settingsViewModel"],
+        dependencies: ["loginStateViewModel", "accessViewModel", "settingsViewModel", "printerStateViewModel"],
         elements: ["#sidebar_plugin_bettergrblsupport_wrapper"]
     });
 });
