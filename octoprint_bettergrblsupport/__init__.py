@@ -57,6 +57,9 @@ REALTIME_ALIASES = {
     "SPINDLEMINUS1": b"\x9d", "TOGGLESPINDLE": b"\x9e",
 }
 
+# seconds without a line of the answer before a tracked request ($$, $I, $G, $#) counts as lost
+TRACKED_REQUEST_TIMEOUT = 10
+
 
 class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
                               octoprint.plugin.SimpleApiPlugin,
@@ -201,6 +204,8 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
         self.trackedCmds = ["$CD", "$CONFIG/DUMP", "$$", "$+", "$S", "M115", "$SETTINGS/LIST", "$I", "$BUILD/INFO", "$G", "$GCODE/MODES", "$#"]
         self.lastRequest = []
         self.lastResponse = ""
+        # when a tracked request was last sent or last had a line of its answer (see hook_gcode_sending)
+        self.lastRequestTime = 0.0
 
         self.fluidSettings = None
         self.fluidConfig = None
@@ -876,6 +881,15 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
         # suppress temperature if machine is printing or
         # running fluidnc auto reporting
         if "M105" in cmd.upper() or cmd.startswith(self.statusCommand):
+            # a tracked request holds polling back until its ok. When the ok is lost on the wire, nothing else would
+            # ever retire it: no status, and in time OctoPrint takes the silence for a dead controller. A job is left
+            # alone, a line may well wait behind the planner that long.
+            if (len(self.lastRequest) > 0 and not self._printer.is_printing()
+                    and time.monotonic() - self.lastRequestTime > TRACKED_REQUEST_TIMEOUT):
+                self._logger.warning("no complete answer to %s, status requests resume", self.lastRequest)
+                self.lastRequest = []
+                self.lastResponse = ""
+
             if (self.disablePolling and self._printer.is_printing()) or len(self.lastRequest) > 0 or self.noStatusRequests:
                 self._logger.debug('Ignoring %s', cmd)
                 return (None, )
@@ -1059,6 +1073,7 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
 
             if self.doSmoothie:
                 self.lastRequest.append("$$")
+                self.lastRequestTime = time.monotonic()
                 return "Cat /sd/config"
 
             cmd = "$+" if _bgs.is_grbl_esp32(self) else self.helloCommand
@@ -1274,6 +1289,7 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
         # we only want to track requests we care about
         if cmd.upper() in self.trackedCmds:
             self.lastRequest.append(cmd)
+            self.lastRequestTime = time.monotonic()
 
         # every byte sent into a hold waits in the controller's RX buffer (see _bgs.finish_pause_hold)
         if self.pauseHoldActive:
@@ -1356,6 +1372,9 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
         if "ok" not in line.lower() and len(self.lastRequest) > 0:
             lastResponse = line.rstrip().rstrip("\r").rstrip("\n")
             self.lastResponse = self.lastResponse + lastResponse + "\n" 
+            # OctoPrint hands every read timeout to this hook as an empty line: that is silence, not an answer
+            if len(lastResponse) > 0:
+                self.lastRequestTime = time.monotonic()
 
         # $G response
         if line.startswith("[GC:"):

@@ -11,6 +11,7 @@ import importlib
 import logging
 import os
 import sys
+import time
 import types
 import unittest
 from unittest import mock
@@ -190,6 +191,58 @@ class SendingHook(unittest.TestCase):
             r = Rig()
             self.assertEqual(r.send(line), (None,), line)
             self.assertEqual(r.printer.written, [byte], line)
+
+    def polled(self, age, printing=False):
+        """A `$#` whose ok never came, `age` seconds after its last line, and then OctoPrint's M105."""
+        r = Rig()
+        r.printer.is_printing = lambda: printing
+        r.send("$#")
+        r.receive("[G54:-nan,0.008,0.000]")
+        r.plugin.lastRequestTime -= age
+        self.assertEqual(r.send("M105"), (None,))
+        return r
+
+    def test_a_lost_ok_does_not_stop_status_requests_for_good(self):
+        with self.assertLogs("test", "WARNING"):
+            r = self.polled(bgs.TRACKED_REQUEST_TIMEOUT + 1)
+        self.assertEqual(r.printer.written, [b"?"])
+        self.assertEqual((r.plugin.lastRequest, r.plugin.lastResponse), ([], ""))
+
+    def test_an_answer_still_coming_in_holds_status_requests_back(self):
+        r = self.polled(1)
+        self.assertEqual(r.printer.written, [])
+        self.assertEqual(r.plugin.lastRequest, ["$#"])
+
+    def test_a_job_keeps_its_tracked_request_however_old(self):
+        r = self.polled(bgs.TRACKED_REQUEST_TIMEOUT + 1, printing=True)
+        self.assertEqual(r.plugin.lastRequest, ["$#"])
+
+    def test_every_line_of_an_answer_restarts_the_wait(self):
+        r = Rig()
+        r.printer.is_printing = lambda: False
+        r.send("$$")
+        r.plugin.lastRequestTime -= bgs.TRACKED_REQUEST_TIMEOUT + 1
+        r.receive("$0=10")
+        r.send("M105")
+        self.assertEqual(r.plugin.lastRequest, ["$$"])
+
+    def test_a_request_just_sent_holds_status_requests_back(self):
+        r = Rig()
+        r.printer.is_printing = lambda: False
+        r.plugin.lastRequestTime = time.monotonic() - bgs.TRACKED_REQUEST_TIMEOUT - 1
+        r.send("$#")
+        r.send("M105")
+        self.assertEqual((r.printer.written, r.plugin.lastRequest), ([], ["$#"]))
+
+    def test_a_read_timeout_is_not_a_line_of_the_answer(self):
+        r = Rig()
+        r.printer.is_printing = lambda: False
+        r.send("$#")
+        r.plugin.lastRequestTime -= bgs.TRACKED_REQUEST_TIMEOUT + 1
+        r.receive("")
+        with self.assertLogs("test", "WARNING"):
+            r.send("M105")
+        self.assertEqual(r.plugin.lastRequest, [])
 
     def test_realtime_names_send_nothing_on_pre_1_1_grbl(self):
         r = Rig(version="[VER:1.0c.20170101:] [OPT:V,15,128]")

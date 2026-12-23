@@ -24,6 +24,18 @@ Symptom, cause and fix for Better Grbl Support (BGS). Terms are in the [glossary
 **Cause:** the controller opens the port but answers nothing to `?`, `$I` or a reset. Seen on an STM32 USB board after a long job.
 **Fix:** power-cycle the controller fully: its main power off and USB unplugged. Cycling only USB is not enough when the machine's supply keeps the board powered.
 
+## Connects on `AUTO`, but times out at a fixed baud rate
+
+The terminal shows `There was a timeout while trying to connect to the printer` and no `Send:` line before it.
+
+**Cause:** OctoPrint is set to wait for the firmware to say `start`. Grbl never does. Boards that reset when the port opens still connect, because BGS takes their banner as the answer. A board on native USB, such as an ESP32-S3, does not reset, so both sides wait. `AUTO` ignores this setting.
+**Fix:** untick **Wait for `start` on connect** in OctoPrint's serial connection settings, save, then connect again.
+
+## Connects, then goes quiet after a few seconds
+
+**Cause:** part of a reply was lost on the wire during connect, with its `ok`. BGS up to 2.3.3 then stopped asking for status until a **Soft Reset**. Later versions ask again after about 10 seconds.
+**Fix:** **Soft Reset** gets it going. If lines in the terminal are cut short or run into each other, look at the USB side: a shared or unpowered hub, a camera on the same cable, or a weak supply.
+
 ## `ALARM:1`, `ALARM:2` or another alarm
 
 The Control tab shows the alarm and its meaning from `static/txt/grbl_alarms.txt`.
