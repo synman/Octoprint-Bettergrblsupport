@@ -2329,7 +2329,7 @@ def is_laser_mode(_plugin):
         else:
             return int(float(_plugin.fluidSettings.get("Grbl/LaserMode", 0.0))) != 0
     except Exception as e:
-        _plugin._logger.warn(f"_bgs: is_laser_mode: {e}")
+        _plugin._logger.warning(f"_bgs: is_laser_mode: {e}")
 
     return False
 
@@ -2786,7 +2786,7 @@ def get_axes_max_rates(_plugin):
         rates = [axis_setting(_plugin, f"Grbl/MaxRate/{axis}", id) for axis, id in zip("XYZ", (110, 111, 112))]
         xf, yf, zf = [default if rate is None else rate for rate, default in zip(rates, (xf, yf, zf))]
     except Exception as e:
-        _plugin._logger.warn(f"_bgs: get_axes_max_rates: {e}")
+        _plugin._logger.warning(f"_bgs: get_axes_max_rates: {e}")
 
     _plugin._logger.debug(f"_bgs: get_axes_max_rates x={xf} y={yf} z={zf}")
     return xf, yf, zf
@@ -2823,7 +2823,7 @@ def get_axes_limits(_plugin):
             _plugin._settings.set(["control_distance"], distance)
             _plugin._settings.save(trigger_event=True)
     except Exception as e:
-        _plugin._logger.warn(f"_bgs: get_axes_limits: {e}")
+        _plugin._logger.warning(f"_bgs: get_axes_limits: {e}")
 
     _plugin._logger.debug(f"_bgs: get_axes_limits x={xl} y={yl} z={zl} distance={distance}")
     return xl, yl, zl

@@ -36,6 +36,7 @@ from . import _viewer
 
 import octoprint.plugin
 
+import logging
 import os
 import time
 import subprocess
@@ -739,7 +740,7 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
                             if "fluidSettings" not in data:
                                 self._printer.commands("$Bye")
                         else:
-                            self._logger.warn(f"__init__: on_settings_save unable to save fluid config over HTTP ({why}), sending it over the serial line")
+                            self._logger.warning(f"__init__: on_settings_save unable to save fluid config over HTTP ({why}), sending it over the serial line")
                             _bgs.update_fluid_config(self)
                     else: 
                         _bgs.update_fluid_config(self)
@@ -874,7 +875,7 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
 
     # #-- gcode sending hook
     def hook_gcode_sending(self, comm_instance, phase, cmd, cmd_type, gcode, *args, **kwargs):
-        self._logger.debug(f"__init__: hook_gcode_sending phase=[{phase}] cmd=[{cmd}] cmd_type=[{cmd_type}] gcode=[{gcode}]")
+        self._logger.debug("__init__: hook_gcode_sending phase=[%s] cmd=[%s] cmd_type=[%s] gcode=[%s]", phase, cmd, cmd_type, gcode)
         # let's only do stuff if our profile is selected
         if self._printer_profile_manager.get_current_or_default()["id"] != "_bgs":
             return None
@@ -1304,7 +1305,9 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
 
     # #-- gcode received hook 
     def hook_gcode_received(self, comm_instance, line, *args, **kwargs):
-        self._logger.debug("__init__: hook_gcode_received line=[{}]".format(line.replace("\r", "<cr>").replace("\n", "<lf>")))
+        # on the path of every received line: build the text only when DEBUG is on
+        if self._logger.isEnabledFor(logging.DEBUG):
+            self._logger.debug("__init__: hook_gcode_received line=[%s]", line.replace("\r", "<cr>").replace("\n", "<lf>"))
 
         # let's only do stuff if our profile is selected
         if self._printer_profile_manager.get_current_or_default()["id"] != "_bgs":
