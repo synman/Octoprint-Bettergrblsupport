@@ -146,6 +146,19 @@ files the scan gives a fixed place, the selected job's corners, the moves the fr
 `tests/logs/test_log_secrets.py` runs the same way from `<repo>/tests/logs`. It pins that a Wi-Fi password or a
 notification token in a setting line never reaches the plugin's log. Expected tail: `Ran 7 tests` then `OK`.
 
+`tests/logs/test_logging_conformity.py` runs from the same folder: `python -m unittest test_logging_conformity`. It reads
+the plugin's source with `tests/logs/log_reader.py`, a copy of the testing kit's reader, and drives no machine. It pins
+that the plugin leaves the log file, its rotation and the log level to OctoPrint (no handler, no `setLevel`, no logging
+setup), that a swallowed error and a call that leaves the process write a line, that nothing prints but the
+command-line script, and that the path of every sent and received line builds no text while DEBUG is off. Each
+allowance in the file names its reason, and a test turns red when a reason stops being true. Expected tail:
+`Ran 18 tests` then `OK`.
+
+`tests/deps/test_dependencies.py` runs from `<repo>/tests/deps` with Python 3.11 or later:
+`python -m unittest test_dependencies`. It pins that every outside package the plugin imports is in `pyproject.toml`'s
+`dependencies`, that nothing declared is unused, and that the README's Dependencies section names each one. OctoPrint
+itself is the one allowance. Expected tail: `Ran 5 tests` then `OK`.
+
 All suites at once, from the repo root, take about 4 s with `python3 -m pytest tests` and OctoPrint importable. `pytest.ini`
 gives each test 60 s when the package `pytest-timeout` is installed. Without it pytest warns about an unknown option and
 sets no limit, and `unittest` needs neither.
