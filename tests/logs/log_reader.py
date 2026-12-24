@@ -64,6 +64,7 @@ _BROWSER_METHODS = {"get", "post", "put", "patch", "delete", "head", "fetch"}
 _PLAIN_HANDLERS = {"logging.FileHandler", "logging.handlers.WatchedFileHandler"}
 _SIZE_HANDLER = "logging.handlers.RotatingFileHandler"
 _TIME_HANDLER = "logging.handlers.TimedRotatingFileHandler"
+_DOTTED_FILE_HANDLER = re.compile(r"[A-Za-z_][\w.]*\.\w*FileHandler")
 # Calls whose first argument is a path and whose second is the mode.
 _PATH_WRAPS = {"Path", "pathlib.Path", "str", "os.fspath"}
 _OPENS = {"open", "io.open", "codecs.open", "gzip.open", "bz2.open", "lzma.open", "os.fdopen"}
@@ -1282,6 +1283,82 @@ def disable_calls(root: Path, files: list[str]) -> list[str]:
     return out
 
 
+_ITEM_SETTERS = {"setattr", "__setattr__", "setitem", "__setitem__"}
+
+
+def _stores(target, value):
+    """(place, value) for each single place an assignment writes. The value is None where the source
+    does not pair one with that place."""
+    if not isinstance(target, (ast.Tuple, ast.List)):
+        yield target, value
+        return
+    paired = (
+        isinstance(value, (ast.Tuple, ast.List))
+        and len(value.elts) == len(target.elts)
+        and not any(isinstance(inner, ast.Starred) for inner in (*target.elts, *value.elts))
+    )
+    for index, inner in enumerate(target.elts):
+        yield from _stores(inner, value.elts[index] if paired else None)
+
+
+def _truth(value) -> bool | None:
+    """What the source alone says of a value: True, False, or None when only a run can tell."""
+    if isinstance(value, ast.Constant):
+        return bool(value.value)
+    if isinstance(value, ast.UnaryOp) and isinstance(value.op, ast.Not):
+        inner = _truth(value.operand)
+        return None if inner is None else not inner
+    return None
+
+
+def _writes_of(tree: ast.Module, word: str):
+    """(line, value) for every write of the attribute or the table key `word`: an assignment, plain,
+    annotated, augmented or one of several targets, to `<x>.word` or `<x>["word"]`, a call of `setattr`,
+    `__setattr__`, `setitem` or `__setitem__` that names it, alone or after a dot, a keyword `word=` of
+    any call, and a key of a table written in the source. The value is None where none is paired.
+
+    Not seen: a `for` or `with` target, `exec`, a name built at run time, a helper of another package."""
+
+    def names(place) -> bool:
+        if isinstance(place, ast.Attribute):
+            return place.attr == word
+        return isinstance(place, ast.Subscript) and getattr(place.slice, "value", None) == word
+
+    for node, target, value in _assignments(tree):
+        for place, given in _stores(target, value):
+            if names(place):
+                yield node.lineno, given
+    for node in _walk(tree):
+        if isinstance(node, ast.AugAssign) and names(node.target):
+            yield node.lineno, None
+        elif isinstance(node, ast.Dict):
+            for key, given in zip(node.keys, node.values):
+                if getattr(key, "value", None) == word:
+                    yield key.lineno, given
+        elif isinstance(node, ast.Call):
+            for keyword in node.keywords:
+                if keyword.arg == word:
+                    yield node.lineno, keyword.value
+            if (getattr(node.func, "attr", None) or getattr(node.func, "id", None)) not in _ITEM_SETTERS:
+                continue
+            texts = [getattr(arg, "value", None) for arg in node.args]
+            for index, text in enumerate(texts[:-1]):
+                if isinstance(text, str) and (text == word or text.endswith("." + word)):
+                    yield node.lineno, node.args[index + 1]
+
+
+def raw_report_off(root: Path, files: list[str]) -> list[str]:
+    """Every write of `raiseExceptions` that the source does not show to be true: the product's guard
+    against logging's own report of a line that no handler could write. A fit that finds one holds it
+    with the setup check. A value only a run can tell counts, since it may be false. The forms read,
+    and the ones not seen, are those of `_writes_of`."""
+    out = []
+    for name in files:
+        found = {line for line, value in _writes_of(_tree(root, name), "raiseExceptions") if _truth(value) is not True}
+        out += [f"{name}:{line}" for line in sorted(found)]
+    return out
+
+
 def propagate_off(root: Path, files: list[str]) -> list[str]:
     """Every `<x>.propagate =` a false constant, by assignment or `setattr`: that logger's lines no
     longer reach the process's handlers."""
@@ -1730,10 +1807,38 @@ def _class_aliases(tree: ast.Module, aliases: dict):
                     yield target.id, named
 
 
+def _foreign_file_handlers(tree: ast.Module, aliases: dict[str, str]):
+    """(class name, the library handler it is judged as) for each file handler of another package that a module names.
+
+    Only the name tells: it ends in `FileHandler`. With `Timed` in it the class is judged as the timed library
+    handler, with `Rotating` as the size one, else as a plain file. A `dictConfig` spells it in a string.
+    """
+    roots = {a.name.split(".")[0] for n in _walk(tree) if isinstance(n, ast.Import) for a in n.names if not a.asname}
+    for node in _walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            named = node.value if _DOTTED_FILE_HANDLER.fullmatch(node.value) else ""
+        elif isinstance(node, (ast.Name, ast.Attribute)):
+            named = _dotted(node, aliases)
+            base = node
+            while isinstance(base, ast.Attribute):
+                base = base.value
+            if not isinstance(base, ast.Name) or not (base.id in aliases or base.id in roots):
+                continue
+        else:
+            continue
+        made = named.split(".")[-1]
+        if "." in named and made.endswith("FileHandler") and not named.startswith("logging."):
+            timed, sized = "Timed" in made, "Rotating" in made
+            yield made, _TIME_HANDLER if timed else _SIZE_HANDLER if sized else "logging.FileHandler"
+
+
 def _sink_classes(trees: dict[str, ast.Module]) -> tuple[set[str], dict[str, dict[int, tuple]], dict[str, str]]:
     """What the project's own handler classes are, however deep the chain of its classes goes.
 
-    A module-level alias of a handler class counts as a subclass of it with no `__init__`.
+    A module-level alias of a handler class counts as a subclass of it with no `__init__`. So does a
+    file handler of another package, on the library handler its name tells. A class with `Handler` at the end
+    of its name and a base this reader does not know is a rotating handler when a call hands it
+    `maxBytes` or `backupCount`.
 
     Returns (names of the classes on a handler with no cap; for each file, the calls of a base's
     `__init__` that reach a rotating handler, as `(kind, leading arguments to drop)`; the classes on
@@ -1752,6 +1857,13 @@ def _sink_classes(trees: dict[str, ast.Module]) -> tuple[set[str], dict[str, dic
         (name, new, [named], None)
         for name, tree in trees.items()
         for new, named in _class_aliases(tree, _aliases(tree))
+    ]
+    own = {made for _, made, _, _ in classes}
+    classes += [
+        (name, made, [library], None)
+        for name, tree in trees.items()
+        for made, library in dict.fromkeys(_foreign_file_handlers(tree, _aliases(tree)))
+        if made not in own
     ]
     library = (_SIZE_HANDLER, _TIME_HANDLER)
     kinds: dict[str, set[str]] = {}
@@ -1781,6 +1893,13 @@ def _sink_classes(trees: dict[str, ast.Module]) -> tuple[set[str], dict[str, dic
         for kind in library
         if kind in held and name not in with_init
     }
+    for tree in trees.values():
+        aliases = _aliases(tree)
+        for call in (n for n in _walk(tree) if isinstance(n, ast.Call)):
+            made, caps = _dotted(call.func, aliases), {k.arg for k in call.keywords} & {"maxBytes", "backupCount"}
+            last = made.split(".")[-1]
+            if caps and last.endswith("Handler") and last not in kinds and not made.startswith("logging."):
+                inherits.setdefault(last, _SIZE_HANDLER if "maxBytes" in caps else _TIME_HANDLER)
     supers: dict[str, dict[int, tuple]] = {name: {} for name in trees}
     for name, made, bases, cls in classes:
         if cls is None:
@@ -2129,7 +2248,9 @@ def log_files(root: Path, files: list[str], allowed: frozenset[str] = frozenset(
     """Every place this reader sees a file opened to hold log lines, capped or not, as `path:line target`.
 
     These are a file handler, plain or rotating, a class of the project built on one or a
-    module-level alias of one, the same as a `dictConfig` entry, `basicConfig(filename=)`,
+    module-level alias of one, a class of another package whose name ends in `FileHandler`, a
+    `...Handler` that a call hands `maxBytes` or `backupCount`, the same as a `dictConfig` entry,
+    `basicConfig(filename=)`,
     `logging.config.fileConfig`, whose target is `?`, and a file opened to append. A file that is
     opened to append and only locked is not one. A target the source does not spell is `?`.
 
@@ -2161,7 +2282,7 @@ def log_files(root: Path, files: list[str], allowed: frozenset[str] = frozenset(
     `self.x` or another function holds. And it counts a descriptor that is no file when `open`
     takes it by a name it cannot read, such as a parameter: that open goes in the allowance.
 
-    It does not see a mode held in a variable, a handler from another package such as loguru, a
+    It does not see a mode held in a variable, a handler of another package that neither its name nor its caps tell, such as loguru's, a
     `getattr`, `__import__` or `functools.partial` spelling, or a shell redirect. Nor does it see a `w` or `x`
     file whose stream reaches the handover another way: passed as a function argument, returned
     from a helper, copied from name to name, wrapped in another object, picked by a conditional or
@@ -2205,7 +2326,9 @@ def unbounded_sinks(
     These are a `FileHandler` or `WatchedFileHandler`, or a class of the project built on one; a
     size-rotating handler with no `maxBytes` or no `backupCount`; a timed one with no `backupCount`;
     a class of the project built on either with no `__init__` of its own, built without them; a
-    module-level alias of any of these; the same as a `dictConfig` entry; `basicConfig(filename=)`;
+    module-level alias of any of these; a class of another package whose name ends in `FileHandler`,
+    judged as the library handler its name tells; a `...Handler` of another make that is handed
+    `maxBytes` or `backupCount` and lacks a cap; the same as a `dictConfig` entry; `basicConfig(filename=)`;
     `logging.config.fileConfig`; a file opened to append, whatever its target; and a file opened
     with a `w` or `x` mode and handed to a stream handler, `basicConfig(stream=)`, `setStream`, a
     standard stream of `sys` or a child process's `stdout=` or `stderr=`, since that mode empties it
