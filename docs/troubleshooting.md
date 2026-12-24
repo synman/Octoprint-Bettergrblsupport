@@ -6,8 +6,8 @@ Symptom, cause and fix for Better Grbl Support (BGS). Terms are in the [glossary
 
 - `octoprint.log`, in OctoPrint's `logs` folder. BGS logs under `octoprint.plugins.bettergrblsupport`.
 - The serial log: **Settings > Serial Connection > General > Log communication to serial.log**, then reproduce. Turn it off after.
-- For more detail, set the `octoprint.plugins.bettergrblsupport` logger to `DEBUG` in **Settings > Logging**.
-- At `DEBUG` BGS logs every line sent and received. It hides the value of a `$.../Password=` or `$Notification/T1=`, `T2=`, `TS=` setting line in its own log lines. OctoPrint's `serial.log` and Terminal tab are not BGS's and still show such a line whole, so read a serial log before you attach it.
+- For more detail, set the `octoprint.plugins.bettergrblsupport` logger to `DEBUG` in **Settings > Logging**. It takes effect at once, with no restart, and stays set across restarts.
+- At `DEBUG` BGS logs every line sent and received. From 2.3.4 it hides the value of a `$.../Password=` or `$Notification/T1=`, `T2=`, `TS=` setting line in its own log lines. Before 2.3.4 BGS logged such a line whole. OctoPrint's `serial.log` and Terminal tab are not BGS's and still show it whole on every version, so read any log before you attach it.
 - What the controller says: send `$I` (build info) and `$$` (settings) from the Terminal tab.
 
 ## BGS does nothing: no Grbl state, jog does nothing
@@ -78,6 +78,16 @@ The Control tab shows the alarm and its meaning from `static/txt/grbl_alarms.txt
 
 **Cause:** before 2.3.3 an override compounded on a value that already carried it.
 **Fix:** upgrade to 2.3.3 or later. Overrides now apply once to the job's own feed.
+
+## Draw Frame traces a different place than the job cuts
+
+**Cause:** **Draw Frame** traces from where the head sits, with relative moves. A job in absolute coordinates (`G90`) runs where its own X and Y put it, wherever the head was parked.
+**Fix:** from 2.3.4, select the file and click **Frame at Job Position**, the button under **Draw Frame**. On an older version, jog to the job's lower left corner, the smallest X and Y in the file, pick the bottom left **Starting Position**, then **Draw Frame**.
+
+## Frame at Job Position does not show
+
+**Cause:** the button shows only for a selected file with a fixed place: it says `G90` before its first X or Y move, moves on both axes, and never uses `G91`, `G20`, `G92`, `G10` or `G55` to `G59.3` (proof: `JOB_POSITION_SPOILERS` in `octoprint_bettergrblsupport/_bgs.py`). A file outside OctoPrint's local storage, such as one on the controller's SD card, never gets the button (proof: `job_bounds` in the same file).
+**Fix:** none is needed for a relative job: use **Draw Frame**. For an absolute job, check the file for one of those words. Select the file again to rescan it.
 
 ## The GCode Viewer draws the job wrong or off the bed
 

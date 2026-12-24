@@ -28,6 +28,21 @@ Terms used in Better Grbl Support's docs.
 | **WCS** | Work coordinate system, `G54` to `G59`. BGS sets the origin in the active one with `G10 L20`. |
 | **Framing** | Tracing a job's outline before cutting, to check where it lands. |
 | **Job position** | Where a job's own absolute (`G90`) coordinates put it in the active work coordinate system. **Frame at Job Position** traces the outline there. |
+| **Fixed place** | A job has one when its file alone says where it runs: `G90` before its first X or Y move, moves on both axes, and no `G91`, `G20`, `G92`, `G10` or `G55` to `G59.3`. The file must be in OctoPrint's local storage. Only such a job gets the **Frame at Job Position** button. |
+| **DEBUG** | The most detailed log level. Set it for `octoprint.plugins.bettergrblsupport` in **Settings > Logging**. It takes effect at once. |
+| **Local storage** | OctoPrint's own uploads folder, as opposed to a file on the controller's SD card. BGS scans only local files. |
+| **Starting Position** | The 3 by 3 grid in the Framing panel. It says which point of the frame the head sits on when **Draw Frame** starts. |
+| **`ok`** | Grbl's answer to each line it accepts. OctoPrint waits for it before sending the next line. |
+| **Homing** | The cycle that finds the machine's limit switches so positions are known. `$H` starts it. |
+| **Feed rate** | Cutting speed, the `F` word, in mm or inches per minute. |
+| **Spindle** | The rotating cutter motor of a CNC machine. `M3` or `M4` starts it at speed `S`, `M5` stops it. On a laser the same words set the beam. |
+| **`G90`, `G91`** | Absolute and relative positioning. After `G90` an X or Y is a place, after `G91` a distance. |
+| **`G20`, `G21`** | Inches and millimetres. |
+| **`G92`, `G10`** | G-code words that move the work origin from inside a file. |
+| **Safety door** | A Grbl input that pauses and retracts the tool when a door opens. Parking uses it. |
+| **E-stop** | The machine's emergency stop switch. It cuts power. No software replaces it. |
+| **Baud rate** | Serial speed. Grbl 1.1 boards usually run at 115200. |
+| **API key** | The key OctoPrint wants on a REST call. Make one under **Settings > Application Keys**. |
 | **Weak laser** | A low-power beam to aim the laser. |
 | **Z-probe** | Finding the work's top by touching a plate with the tool. |
 | **Touch plate** | The metal plate the tool touches when probing. |
@@ -42,7 +57,7 @@ Terms used in Better Grbl Support's docs.
 | **Software Update** | OctoPrint's built-in updater. It offers BGS releases. |
 | **Stable, RC, Development** | BGS's update channels: `master` releases, `rc` pre-releases, `devel` commits. |
 | **Wizard** | The panel BGS shows on first start and after an upgrade with new release notes. |
-| **Idle, Run, Hold, Door, Alarm** | Grbl's machine states, shown in the BGS panel. |
+| **Idle, Run, Hold, Door, Alarm** | Grbl's machine states, shown on the Control tab. |
 | **Invert Z** | Setting for machines whose Z axis moves the opposite way. It flips the pause lift. |
 | **Jog** | A manual move from the Control tab. Grbl 1.1 runs it as `$J=`. |
 | **Plunge** | A Z move into the work. Its speed is the plunge rate. |
@@ -53,7 +68,7 @@ Terms used in Better Grbl Support's docs.
 | **`M112`** | OctoPrint's emergency stop G-code. Grbl refuses it with `error:20`. Use Soft Reset. |
 | **`G28`** | OctoPrint's Home G-code. On Grbl it moves to a stored spot and does not home. Use Home Machine, which sends `$H`. |
 | **`G10 L20`** | Sets work origin at the current spot. BGS's origin buttons use it. |
-| **`M999`** | OctoPrint's reset-after-error command. |
+| **`M999`** | OctoPrint's reset-after-error command, and Smoothie's unlock. BGS's `reset` helper sends it, and BGS turns it into a soft reset for Grbl. |
 | **serial.log** | OctoPrint's serial traffic log. Turn it on under Settings > Serial Connection. |
 | **`devel`, `rc`, `master`** | The git branches behind the Development, RC and Stable channels. |
 | **Fast-forward** | A push that only adds commits, never rewrites them. |

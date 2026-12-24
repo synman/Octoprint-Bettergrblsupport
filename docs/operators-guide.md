@@ -24,12 +24,12 @@ BGS acts only while the printer profile `_bgs` (Better Grbl Support) is selected
 5. Optional: **Weak Laser** sends `M3 S<Weak Laser Intensity>` to aim. It works only in laser mode. Click it again to turn it off.
 6. Upload the file and select it. BGS scans it for its size and origin. It shows the size when "Notify when Job Framing size is computed" is on.
 7. In the Framing panel pick the starting position, one of 9 points, then **Draw Frame**. The head traces the job's outline at the framing feed rate, starting from where it is now.
-   - **Frame at Job Position** appears under **Draw Frame** when the selected job has a fixed place. It moves the head to the job's lower left corner, in the job's own coordinates, and traces the outline there. It ends at that corner. In laser mode the weak laser is on for the whole move.
+   - **Frame at Job Position** appears under **Draw Frame** when the selected job has a fixed place. It moves the head to the job's lower left corner, in the job's own coordinates, and traces the outline there. It ends at that corner. It moves X and Y only, at the framing feed rate. In laser mode the weak laser comes on before the travel to the corner, stays on for the outline, and goes off at the end (`M5 S0`). With laser mode off, nothing is switched on.
 
      | Job without a fixed place | Job with a fixed place |
      |---|---|
      | <img src="images/framing-panel-draw-frame-only.png" width="300" alt="Material Framing panel with Draw Frame only"> | <img src="images/framing-panel-frame-at-job-position.png" width="300" alt="Material Framing panel with Draw Frame and Frame at Job Position"> |
-   - A job has a fixed place when it says `G90` before its first X or Y move, moves on both axes, and never uses `G91`, `G20`, `G92`, `G10` or `G55` to `G59.3` (proof: `JOB_POSITION_SPOILERS` in `octoprint_bettergrblsupport/_bgs.py`, `tests/framing/test_job_framing.py`). A file uploaded before this feature is scanned again when you select it.
+   - A job has a fixed place when it says `G90` before its first X or Y move, moves on both axes, and never uses `G91`, `G20`, `G92`, `G10` or `G55` to `G59.3`. The file must be in OctoPrint's local storage, not on the controller's SD card (proof: `JOB_POSITION_SPOILERS` in `octoprint_bettergrblsupport/_bgs.py`, `tests/framing/test_job_framing.py`). A file uploaded before this feature is scanned again when you select it.
 8. Click **Print**. The Control tab now reads "Running".
 9. Pause, resume and cancel work from OctoPrint's buttons. See [Pause, resume and cancel](#pause-resume-and-cancel).
 

@@ -99,7 +99,7 @@ GRBL_SIM_CORPUS=<dir of .gcode files> PYTHONDONTWRITEBYTECODE=1 \
   python3 -m unittest test_grbl_virtual test_fluidnc_virtual -v
 ```
 
-Expected: `Ran 408 tests`, `OK` with no skips, and each suite prints a summary line, for the corpus used here:
+Expected: `Ran 408 tests`, `OK` with no skips, and each suite prints a summary line. These two were recorded with a 66-file corpus; another corpus prints its own counts:
 
 ```
 corpus summary: 66 files, 1680096 lines, 0 error/ALARM replies, 29 '%' lines held back (plugin T05)
@@ -159,7 +159,7 @@ allowance in the file names its reason, and a test turns red when a reason stops
 `dependencies`, that nothing declared is unused, and that the README's Dependencies section names each one. OctoPrint
 itself is the one allowance. Expected tail: `Ran 5 tests` then `OK`.
 
-All suites at once, from the repo root, take about 4 s with `python3 -m pytest tests` and OctoPrint importable. `pytest.ini`
+All suites at once, from the repo root, take about 6 s with `python3 -m pytest tests` and OctoPrint importable. `pytest.ini`
 gives each test 60 s when the package `pytest-timeout` is installed. Without it pytest warns about an unknown option and
 sets no limit, and `unittest` needs neither.
 
