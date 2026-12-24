@@ -7,7 +7,7 @@ This plugin was inspired by mic159's Grbl Support plugin (https://plugins.octopr
 
 **Better Grbl Support** originally utilized mic159's gcode receiver parser but at this point I've moved well beyond his reference implementation.  
 
-Here are some of bgs's capabilities (as of v2.3.3):
+Here are some of bgs's capabilities (as of v2.3.4):
 
 * Fully supports Laser and CNC operations / workflows
 * Provides for 10 axes of movement / jogging
@@ -43,7 +43,7 @@ Details, offline installs, update channels and uninstall: [docs/install-guide.md
 
 Always needed:
 
-- OctoPrint 1.11 or 2.0, the host BGS runs in. BGS never installs it.
+- OctoPrint, the host BGS runs in. BGS is tested on 1.11 and 2.0 and never installs OctoPrint itself.
 - `flask`, `pyyaml` and `requests`. OctoPrint itself installs all three, so installing BGS adds no package. BGS states them in `pyproject.toml` because it imports them: `flask` for its API answers, `pyyaml` for the FluidNC configuration, `requests` to upload that configuration to FluidNC's web server.
 - A Grbl 1.1, Grbl_Esp32 or FluidNC controller on USB serial.
 
@@ -67,6 +67,17 @@ Two settings (Settings, Better Grbl Support, User Interface) control it:
 | `hideGCodeTab` ("Hide the Octoprint GCode Viewer tab") | off | On disables OctoPrint's `gcodeviewer` plugin and its tab; the change needs an OctoPrint restart. |
 
 Settings version 9 made the viewer Grbl-aware, and its migration turns `hideGCodeTab` off once for installs coming from an older settings version, so a viewer hidden by an earlier release comes back. Hide it again in the settings if you want it gone.
+
+## Changes in 2.3.4
+
+User-visible changes in 2.3.4, since 2.3.3. The installed version is the one in `pyproject.toml`.
+
+* **Frame at Job Position.** A second button under **Draw Frame** moves the head to the job's own X and Y and traces the outline there. It shows only for a file that says `G90` before its first X or Y move, moves on both axes, and never uses `G91`, `G20`, `G92`, `G10` or `G55` to `G59.3`. **Draw Frame** still traces from where the head sits. See [docs/operators-guide.md](docs/operators-guide.md) step 7 ([#138](https://github.com/synman/Octoprint-Bettergrblsupport/issues/138)).
+* **Status reports resume after a lost reply.** When the `ok` of a tracked request (`$$`, `$I`, `$G`, `$#`) was lost on the wire, BGS stopped asking for status and the Control tab froze until a soft reset. After 10 seconds without a line of the answer, and outside a job, BGS now counts the request as lost, logs a warning and resumes ([#137](https://github.com/synman/Octoprint-Bettergrblsupport/issues/137)).
+* **Secrets are hidden in the debug log.** With the `octoprint.plugins.bettergrblsupport` logger at `DEBUG`, a FluidNC or Grbl_ESP32 `$Sta/Password=`, `$AP/Password=` or `$Notification/T1=`, `T2=`, `TS=` line was logged whole. BGS now hides the value. OctoPrint's own `serial.log` and Terminal tab still show it.
+* **Less work per line.** The two log calls on the path of every sent and received line build no text while `DEBUG` is off.
+* **Quiet faults leave a line.** The GCode Viewer cache and the parking check now write a `DEBUG` line when they skip a file or read a setting as off.
+* **Dependencies are stated.** `pyproject.toml` names `flask`, `pyyaml` and `requests`. OctoPrint already installs all three, so an install adds nothing.
 
 ## Changes in 2.3.3
 

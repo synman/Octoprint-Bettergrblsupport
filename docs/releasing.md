@@ -32,7 +32,7 @@ Software Update installs `https://github.com/synman/OctoPrint-Bettergrblsupport/
    PYTHONPATH=~/octoprint-rigs/venv20/lib/python3.12/site-packages \
      ~/.virtualenvs/main/bin/python3 -m pytest -q -p no:cacheprovider tests
    ```
-   Expected at 2.3.3: `643 passed, 12 skipped`. Any failure stops the release.
+   Expected at 2.3.4rc1: `705 passed, 12 skipped`. Any failure stops the release.
 5. Commit on `devel` and note the full SHA.
 6. Push by SHA:
    - RC: `<sha>:refs/heads/devel`, then `<sha>:refs/heads/rc`.
