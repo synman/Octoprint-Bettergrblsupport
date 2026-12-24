@@ -35,7 +35,8 @@ def source_path(file_manager, storage, filename):
         if hasattr(file_manager, "capabilities") and not file_manager.capabilities(storage).path_on_disk:
             return None
         path = file_manager.path_on_disk(storage, filename)
-    except (NotImplementedError, KeyError, ValueError):
+    except (NotImplementedError, KeyError, ValueError) as e:
+        _logger.debug("no path on disk for %s:%s: %r", storage, filename, e)
         return None
     if not path or not os.path.isfile(path):
         return None
@@ -84,8 +85,8 @@ def _evict(cache_dir):
                 for ext in (".gcode", ".json"):
                     try:
                         os.remove(os.path.join(cache_dir, key + ext))
-                    except OSError:
-                        pass
+                    except OSError as e:
+                        _logger.debug("viewer cache: could not remove %s%s: %s", key, ext, e)
     except OSError as e:
         _logger.warning("viewer cache eviction failed: %s", e)
 
@@ -122,8 +123,8 @@ def cached(cache_dir, storage, filename, src, shift=(0.0, 0.0)):
             for p in (tmp_g, tmp_m):
                 try:
                     os.remove(p)
-                except OSError:
-                    pass
+                except OSError as e:
+                    _logger.debug("viewer cache: could not remove the partial copy %s: %s", p, e)
             return None
     _evict(cache_dir)
     return gpath, mpath

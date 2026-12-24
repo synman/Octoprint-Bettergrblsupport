@@ -10,10 +10,54 @@ import importlib
 import os
 import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 _viewer = importlib.import_module("octoprint_bettergrblsupport._viewer")
+
+VIEWER_LOG = "octoprint.plugins.bettergrblsupport.viewer"
+
+
+class QuietFaultsLeaveALine(unittest.TestCase):
+    """A fault the viewer answers by itself still writes a DEBUG line that names what went wrong."""
+
+    def test_a_file_the_storage_cannot_find_is_logged(self):
+        def path_on_disk(storage, filename):
+            raise KeyError(filename)
+        files = types.SimpleNamespace(registered_storages=["local"], path_on_disk=path_on_disk)
+        with self.assertLogs(VIEWER_LOG, "DEBUG") as logs:
+            self.assertIsNone(_viewer.source_path(files, "local", "gone.gcode"))
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("no path on disk for local:gone.gcode", logs.output[0])
+
+    def test_a_cache_file_that_cannot_be_removed_is_logged(self):
+        with tempfile.TemporaryDirectory() as d:
+            for i, key in enumerate(("old", "new")):
+                for ext in (".gcode", ".json"):
+                    with open(os.path.join(d, key + ext), "w") as f:
+                        f.write("x")
+                    os.utime(os.path.join(d, key + ext), (i, i))
+            with mock.patch.object(_viewer, "KEEP_ENTRIES", 1), \
+                    mock.patch.object(_viewer.os, "remove", side_effect=PermissionError("locked")), \
+                    self.assertLogs(VIEWER_LOG, "DEBUG") as logs:
+                _viewer._evict(d)
+        self.assertEqual([line.split(": ", 1)[1] for line in logs.output],
+                         ["could not remove old.gcode: locked", "could not remove old.json: locked"])
+
+    def test_a_partial_copy_that_cannot_be_removed_is_logged(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "arcs.gcode")
+            with open(src, "w") as f:
+                f.write("M3 S1000\n" + "G2 X0 Y0 I50 J0 F500\n" * 200)
+            _viewer._failed.clear()
+            with mock.patch.object(_viewer, "MAX_COPY_BYTES", 1000), \
+                    mock.patch.object(_viewer.os, "remove", side_effect=PermissionError("locked")), \
+                    self.assertLogs(VIEWER_LOG, "DEBUG") as logs:
+                self.assertIsNone(_viewer.cached(os.path.join(d, "cache"), "local", "arcs.gcode", src))
+            _viewer._failed.clear()
+        self.assertEqual(len([line for line in logs.output if "could not remove the partial copy" in line]), 2)
 
 
 class CopyCap(unittest.TestCase):

@@ -137,7 +137,7 @@ XYZ probe chain and the frame scan of a stored file; `test_feed_override` sends 
 power override changes and the pause resume lines through the real `hook_gcode_sending` and `on_api_command` (with the
 tags OctoPrint gives each kind of line) and pins that an override is applied once; `test_viewer_cache` is the byte cap on a normalised viewer copy;
 `test_jog_estimate` is the position estimate the plugin keeps from sent lines, `$J=` jogs included. Expected tail:
-`Ran 100 tests` then `OK` (both OctoPrint lines). `docs/pause-resume.md`
+`Ran 104 tests` then `OK` (both OctoPrint lines). `docs/pause-resume.md`
 says what the pause ones pin.
 
 `tests/framing/test_job_framing.py` runs the same way from `<repo>/tests/framing`. It pins **Frame at Job Position**: which

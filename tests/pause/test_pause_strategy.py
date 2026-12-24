@@ -58,6 +58,21 @@ class ParkingAvailable(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("$22", why)
 
+    def test_a_setting_that_is_no_number_counts_as_off_and_leaves_a_debug_line(self):
+        with self.assertLogs("test", "DEBUG") as logs:
+            ok, why = _bgs.parking_available(plugin(GRBL_PARKING, {22: "on"}))
+        self.assertFalse(ok)
+        self.assertIn("$22", why)
+        self.assertEqual([line.split("parking_available: ")[1] for line in logs.output if "parking_available" in line],
+                         ["$22 is no number: ['on', '']"])
+
+        with self.assertLogs("test", "DEBUG") as logs:
+            ok, why = _bgs.parking_available(plugin(FLUIDNC, yaml=fluid_yaml(z_homing="first")))
+        self.assertFalse(ok)
+        self.assertIn("no homing cycle", why)
+        self.assertEqual([line.split("parking_available: ")[1] for line in logs.output if "parking_available" in line],
+                         ["FluidNC axis z homing cycle is no number: 'first'"])
+
     def test_grbl_opt_letters_are_read_before_the_first_comma_only(self):
         # a P in the numbers or elsewhere in the text is not the parking letter
         self.assertFalse(_bgs.parking_available(plugin("[VER:1.1h.P:] [OPT:V,15,128]", {22: 1}))[0])

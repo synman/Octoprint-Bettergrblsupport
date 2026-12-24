@@ -530,6 +530,7 @@ def parking_available(_plugin):
         try:
             homed = isinstance(homing, dict) and int(homing.get("cycle", 0)) >= 0
         except (TypeError, ValueError):
+            _plugin._logger.debug("parking_available: FluidNC axis %s homing cycle is no number: %r", axis, homing.get("cycle"))
             homed = False
         if not homed:
             return False, f"FluidNC axis {axis} has no homing cycle, which parking needs"
@@ -541,6 +542,7 @@ def parking_available(_plugin):
     try:
         homing = float((_plugin.grblSettings.get(22) or ["0"])[0]) != 0
     except (TypeError, ValueError):
+        _plugin._logger.debug("parking_available: $22 is no number: %r", _plugin.grblSettings.get(22))
         homing = False
     if not homing:
         return False, "homing is disabled ($22=0), which parking needs"
