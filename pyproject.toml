@@ -12,7 +12,12 @@ authors = [
     { name = "Shell M. Shrader", email = "shell@shellware.com" },
 ]
 requires-python = ">=3.7,<4"
-dependencies = []
+# OctoPrint brings all three, so an install adds nothing. They are stated because the plugin imports them.
+dependencies = [
+    "flask",
+    "pyyaml",
+    "requests",
+]
 dynamic = [
     "license",
 ]

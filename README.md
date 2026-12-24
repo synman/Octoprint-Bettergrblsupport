@@ -39,6 +39,16 @@ You need Python 3.7 or later, tested on OctoPrint 1.11 and 2.0, and a Grbl 1.1, 
 
 Details, offline installs, update channels and uninstall: [docs/install-guide.md](docs/install-guide.md). Day-to-day use: [docs/operators-guide.md](docs/operators-guide.md).
 
+## Dependencies
+
+Always needed:
+
+- OctoPrint 1.11 or 2.0, the host BGS runs in. BGS never installs it.
+- `flask`, `pyyaml` and `requests`. OctoPrint itself installs all three, so installing BGS adds no package. BGS states them in `pyproject.toml` because it imports them: `flask` for its API answers, `pyyaml` for the FluidNC configuration, `requests` to upload that configuration to FluidNC's web server.
+- A Grbl 1.1, Grbl_Esp32 or FluidNC controller on USB serial.
+
+Only to run the tests: `pytest`, and `pytest-timeout` for the 60 s limit per test. Plain `unittest` needs neither. See [docs/simulator-testing.md](docs/simulator-testing.md).
+
 ## GCode Viewer
 
 The built-in OctoPrint GCode Viewer stays enabled. It assumes absolute moves, reads `G91.1` as `G91`, and ignores arcs in every plane but XY, so on its own it misdraws Grbl jobs that use those. For jobs on a Better Grbl Support printer profile that are stored in OctoPrint's `local` storage, the plugin fixes that without touching the stored file:
