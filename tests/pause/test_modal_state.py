@@ -250,23 +250,33 @@ class XyzProbeChain(unittest.TestCase):
     """defer_do_xyz_probe waits for the Z probe to leave scope, then starts the X/Y probe: only if the Z probe finished."""
 
     def run_chain(self, how_it_ends, units="G21"):
-        import threading
         _bgs.zProbe = _bgs.xyProbe = None
         started = []
         p = plugin(grblUnits=units)
 
         def fake_z_probe(_plugin, session):
             _bgs.zProbe = types.SimpleNamespace(_priorPositioning=0, _priorUnits="G21", teardown=lambda: None)
-            threading.Timer(0.2, how_it_ends, args=(p,)).start()
 
+        def sleep(seconds):
+            # stands in for the chain's own wait: the Z probe ends during the second one
+            self.assertEqual(started, [], "the X/Y probe started while the Z probe was in scope")
+            waits.append(seconds)
+            if len(waits) == 2:
+                how_it_ends(p)
+
+        waits = []
+        real_time = _bgs.time
         real_z, real_xy = _bgs.do_simple_zprobe, _bgs.do_xy_probe
+        _bgs.time = types.SimpleNamespace(sleep=sleep, monotonic=real_time.monotonic, time=real_time.time)
         _bgs.do_simple_zprobe = fake_z_probe
         _bgs.do_xy_probe = lambda *a: started.append(a)
         try:
             _bgs.defer_do_xyz_probe(p, "s")
         finally:
             _bgs.do_simple_zprobe, _bgs.do_xy_probe = real_z, real_xy
+            _bgs.time = real_time
             _bgs.zProbe = _bgs.xyProbe = None
+        self.assertEqual(len(waits), 2)
         return started, p
 
     def test_a_z_probe_that_alarms_does_not_start_the_xy_probe(self):

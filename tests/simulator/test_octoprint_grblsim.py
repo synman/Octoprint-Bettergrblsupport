@@ -7,6 +7,7 @@ The plugin imports without OctoPrint, so each test builds a ``SimSerial`` over a
 ``FluidNCVirtual`` and reads the reply lines.  The expected bytes are the firmware's own: a controller that rejects
 a line answers ``error:<n>`` and no ``ok`` (gnea/grbl ``protocol_execute_line`` -> ``report_status_message``).
 """
+import logging
 import unittest
 
 import octoprint_grblsim as sim_plugin
@@ -16,13 +17,47 @@ from grbl_virtual import GrblVirtual
 GC = b"[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F0 S0]\r\n"
 
 
+log = logging.getLogger(__name__)
+
+QUIET = 0.05        # seconds of machine time with no reply that end a drain
+
+
 def drain(port):
+    """Every line the port has for us, until QUIET seconds of the machine's own time bring no more.
+
+    A reply is queued before ``write`` returns, or by a tick. So the ticks are run here, with the machine's clock moved
+    on by hand, and nothing waits: a reply the machine owes within QUIET is still read."""
     out = []
+    quiet = 0.0
+    while quiet < QUIET:
+        if port.in_waiting:
+            out.append(port.readline())
+            quiet = 0.0
+            continue
+        with port._lock:
+            port._sim._last_clock -= sim_plugin.TICK_INTERVAL
+            port._sim.tick()
+            port._collect()
+        quiet += sim_plugin.TICK_INTERVAL
+    log.debug("drained %d lines", len(out))
+    return out
+
+
+def wait_for_state(path, wanted, after=None, limit=10.0):
+    """The trace's rows, once one says ``wanted`` (after a row that says ``after``). Fails after ``limit`` seconds."""
+    import json
+    import time
+    end = time.monotonic() + limit
     while True:
-        line = port.readline()
-        if not line:
-            return out
-        out.append(line)
+        with open(path) as f:
+            rows = [json.loads(line) for line in f.read().splitlines(True) if line.endswith("\n")]
+        states = [r["state"] for r in rows]
+        if wanted in states[states.index(after) if after in states else 0:] and (after is None or after in states):
+            log.debug("the trace said %s after %d rows", wanted, len(rows))
+            return rows
+        if time.monotonic() > end:
+            raise AssertionError("no %s in the trace within %ss: %s" % (wanted, limit, states))
+        time.sleep(0.01)
 
 
 class ErrorEscape(unittest.TestCase):
@@ -207,7 +242,8 @@ class MachineOptions(unittest.TestCase):
             self.environ["GRBL_SIM_TRACE"] = path
             port = self.open("GRBL_SIM")
             self.ask(port, "G21G90\nG1X5F600\n")
-            time.sleep(0.7)
+            wait_for_state(path, "Run")
+            time.sleep(sim_plugin.TRACE_INTERVAL * 1.5)     # a second row comes from the interval alone
             port.close()
             rows = [json.loads(line) for line in open(path)]
         self.assertTrue(len(rows) >= 2, rows)
@@ -219,7 +255,6 @@ class MachineOptions(unittest.TestCase):
         import json
         import os
         import tempfile
-        import time
         saved = sim_plugin.TRACE_INTERVAL
         self.addCleanup(setattr, sim_plugin, "TRACE_INTERVAL", saved)
         sim_plugin.TRACE_INTERVAL = 60.0        # after the first row only a change of state can write another
@@ -227,8 +262,9 @@ class MachineOptions(unittest.TestCase):
             path = os.path.join(d, "trace.jsonl")
             self.environ["GRBL_SIM_TRACE"] = path
             port = self.open("GRBL_SIM")
+            wait_for_state(path, "Idle")
             self.ask(port, "G21G90\nG1X0.8F1000\n")
-            time.sleep(0.6)
+            wait_for_state(path, "Idle", after="Run")
             port.close()
             states = [json.loads(line)["state"] for line in open(path)]
         self.assertEqual(states[0], "Idle")

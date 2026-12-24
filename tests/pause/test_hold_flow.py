@@ -20,6 +20,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 bgs = importlib.import_module("octoprint_bettergrblsupport")
 _bgs = importlib.import_module("octoprint_bettergrblsupport._bgs")
 
+log = logging.getLogger(__name__)
+
 JOB = {"source:file", "filepos:0", "fileline:1"}
 COMMANDS = {"trigger:printer.commands"}
 
@@ -85,6 +87,20 @@ def flow_plugin(printer, **kw):
                               cancelling=False)
     p.__dict__.update(kw)
     return p
+
+
+class Clock:
+    """Stands in for ``time`` in the module under test: a sleep takes no time and moves the clock by its length."""
+    def __init__(self):
+        self.now = 1000.0
+
+    def monotonic(self):
+        return self.now
+
+    time = monotonic
+
+    def sleep(self, seconds):
+        self.now += seconds
 
 
 class ResumeHold(unittest.TestCase):
@@ -418,26 +434,34 @@ class LaserOffAfterReset(unittest.TestCase):
 
     def test_a_laser_cancel_without_a_banner_still_switches_the_laser_off(self):
         printer = Printer()
+        clock = Clock()
         p = flow_plugin(printer, grblState="Hold:0", positioning=0, grblCmdQueue=[], laserOffAfterReset=False)
         with mock.patch.object(_bgs, "refresh_grbl_state", return_value=False), \
                 mock.patch.object(_bgs, "is_laser_mode", return_value=True), \
-                mock.patch.object(_bgs, "set_grbl_state"), mock.patch.object(_bgs.time, "sleep"):
+                mock.patch.object(_bgs, "set_grbl_state"), mock.patch.object(_bgs, "time", clock):
             _bgs.cancel_motion(p)
+        waited = clock.now - 1000
+        log.debug("cancel_motion waited %.1fs on the test's clock", waited)
         self.assertIn(["M3 S0", "M5"], printer.sent)
         self.assertFalse(p.laserOffAfterReset)
+        self.assertAlmostEqual(waited, 13, delta=0.2)       # 10 s for the hold, 2 s for the banner, 1 s at the end
 
 
 class CancelMotion(unittest.TestCase):
     def test_the_reset_ends_the_hold_and_the_debt(self):
         printer = Printer()
+        clock = Clock()
         p = flow_plugin(printer, strayOksOwed=3, grblState="Hold:0", positioning=0, grblCmdQueue=[], coolantAtPause="M8",
                         laserOffAfterReset=False)
         with mock.patch.object(_bgs, "refresh_grbl_state", return_value=False), \
                 mock.patch.object(_bgs, "is_laser_mode", return_value=False), \
-                mock.patch.object(_bgs, "set_grbl_state"), mock.patch.object(_bgs.time, "sleep"):
+                mock.patch.object(_bgs, "set_grbl_state"), mock.patch.object(_bgs, "time", clock):
             _bgs.cancel_motion(p)
+        waited = clock.now - 1000
+        log.debug("cancel_motion waited %.1fs on the test's clock", waited)
         self.assertEqual((p.pauseHoldActive, p.strayOksOwed, p.coolantAtPause), (False, 0, "M9"))
         self.assertIn(b"\x18", printer.written)
+        self.assertAlmostEqual(waited, 11, delta=0.2)       # 10 s for the hold, 1 s at the end
 
 
 if __name__ == "__main__":

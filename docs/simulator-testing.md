@@ -120,7 +120,7 @@ cd <repo>/tests/simulator
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_octoprint_grblsim
 ```
 
-Expected tail: `Ran 37 tests in 10.8s` then `OK`.
+Expected tail: `Ran 37 tests in 0.4s` then `OK`.
 
 The plugin's own decision and bookkeeping tests need OctoPrint importable, so run them with a rig's interpreter:
 
@@ -142,6 +142,10 @@ says what the pause ones pin.
 
 `tests/framing/test_job_framing.py` runs the same way from `<repo>/tests/framing`. It pins **Frame at Job Position**: which
 files the scan gives a fixed place, the selected job's corners, the moves the frame sends and the `frameJob` API command.
+
+All suites at once, from the repo root, take about 4 s with `python3 -m pytest tests` and OctoPrint importable. `pytest.ini`
+gives each test 60 s when the package `pytest-timeout` is installed. Without it pytest warns about an unknown option and
+sets no limit, and `unittest` needs neither.
 
 Clean up: with `PYTHONDONTWRITEBYTECODE=1` nothing is written. If a run without it left
 `tests/simulator/__pycache__`, remove that one directory by its literal path.
