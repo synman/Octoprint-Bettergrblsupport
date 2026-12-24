@@ -7,6 +7,7 @@ Symptom, cause and fix for Better Grbl Support (BGS). Terms are in the [glossary
 - `octoprint.log`, in OctoPrint's `logs` folder. BGS logs under `octoprint.plugins.bettergrblsupport`.
 - The serial log: **Settings > Serial Connection > General > Log communication to serial.log**, then reproduce. Turn it off after.
 - For more detail, set the `octoprint.plugins.bettergrblsupport` logger to `DEBUG` in **Settings > Logging**.
+- At `DEBUG` BGS logs every line sent and received. It hides the value of a `$.../Password=` or `$Notification/T1=`, `T2=`, `TS=` setting line in its own log lines. OctoPrint's `serial.log` and Terminal tab are not BGS's and still show such a line whole, so read a serial log before you attach it.
 - What the controller says: send `$I` (build info) and `$$` (settings) from the Terminal tab.
 
 ## BGS does nothing: no Grbl state, jog does nothing

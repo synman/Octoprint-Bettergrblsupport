@@ -328,6 +328,10 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
         )
 
 
+    # _logger is injected after __init__: every line the plugin logs passes this filter, see _bgs.SECRET_SETTING
+    def initialize(self):
+        self._logger.addFilter(_bgs.SecretFilter())
+
     def on_after_startup(self):
         self._logger.debug("__init__: on_after_startup")
 

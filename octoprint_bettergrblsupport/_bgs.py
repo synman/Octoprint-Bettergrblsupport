@@ -26,6 +26,7 @@
 # https://reprap.org/wiki/G-codeimport os
 #
 import html
+import logging
 import os
 import time
 import math
@@ -2454,6 +2455,28 @@ def parse_distance(value, label):
     return number
 
 # what OctoPrint and the plugin send while connecting: answers to these are the connect noise
+# A controller takes some secrets as a plain setting line: FluidNC and Grbl_ESP32 `$Sta/Password=` and `$AP/Password=`,
+# Grbl_ESP32 `$Notification/T1=`, `T2=` and `TS=` (tokens, and a mail login). Such a line reaches our log calls whole, as
+# a sent command, a queued command, a received line or API data. The value runs to the end of the line and may hold
+# any character, so everything after the `=` is hidden.
+SECRET_SETTING = re.compile(r"(?i)((?:password|notification/t[12s])[^=\r\n]*=)[^\r\n]*")
+
+
+def hide_secrets(text):
+    return SECRET_SETTING.sub(r"\1<hidden>", text)
+
+
+class SecretFilter(logging.Filter):
+    """Hides secret setting values in every line the plugin's logger writes, whatever call wrote it."""
+
+    def filter(self, record):
+        message = record.getMessage()
+        hidden = hide_secrets(message)
+        if hidden != message:
+            record.msg, record.args = hidden, None
+        return True
+
+
 STARTUP_COMMANDS = ("", "?", "$$", "$+", "$I", "$G", "$#", "$S", "$CD", "$BUILD/INFO", "$SETTINGS/LIST", "$CONFIG/DUMP",
                     "$GCODE/MODES", "M115", "CAT /SD/CONFIG")
 
