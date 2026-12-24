@@ -89,7 +89,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_grbl_virtual test_fluidnc_vir
 ```
 
 Python 3.12.1 was used; the plugin declares `>=3.7,<4` and no lower floor has been tested for the ports.
-Expected tail: `Ran 418 tests in 1.3s` then `OK (skipped=2)` (400 of them are the two firmware ports; the 18 in
+Expected tail: `Ran 426 tests in 1.1s` then `OK (skipped=2)` (408 of them are the two firmware ports; the 18 in
 `test_fluidnc_web` start a local HTTP server on an ephemeral port). The two skips are the corpus tests.
 
 With a corpus, any directory tree of `.gcode` files (about a minute for 66 files and 1.68 million lines):
@@ -99,7 +99,7 @@ GRBL_SIM_CORPUS=<dir of .gcode files> PYTHONDONTWRITEBYTECODE=1 \
   python3 -m unittest test_grbl_virtual test_fluidnc_virtual -v
 ```
 
-Expected: `Ran 400 tests`, `OK` with no skips, and each suite prints a summary line, for the corpus used here:
+Expected: `Ran 408 tests`, `OK` with no skips, and each suite prints a summary line, for the corpus used here:
 
 ```
 corpus summary: 66 files, 1680096 lines, 0 error/ALARM replies, 29 '%' lines held back (plugin T05)
@@ -137,7 +137,7 @@ XYZ probe chain and the frame scan of a stored file; `test_feed_override` sends 
 power override changes and the pause resume lines through the real `hook_gcode_sending` and `on_api_command` (with the
 tags OctoPrint gives each kind of line) and pins that an override is applied once; `test_viewer_cache` is the byte cap on a normalised viewer copy;
 `test_jog_estimate` is the position estimate the plugin keeps from sent lines, `$J=` jogs included. Expected tail:
-`Ran 96 tests` then `OK` (both OctoPrint lines). `docs/pause-resume.md`
+`Ran 100 tests` then `OK` (both OctoPrint lines). `docs/pause-resume.md`
 says what the pause ones pin.
 
 `tests/framing/test_job_framing.py` runs the same way from `<repo>/tests/framing`. It pins **Frame at Job Position**: which
