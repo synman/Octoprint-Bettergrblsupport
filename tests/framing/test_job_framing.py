@@ -66,6 +66,7 @@ def make_plugin(version=GRBL_11, laser=True, job=("local", "x.gcode"), meta=None
     p._settings = types.SimpleNamespace(get=lambda key: 10, set=lambda *a, **k: None, save=lambda *a, **k: None)
     p.grblVersion = version
     p.grblState = state
+    p.boardKnown = True     # its banner or its answer to $I is in
     # $32 laser mode, $110/$111 max rates (1000 mm/min, framed at the default 25 percent), $130/$131 travel
     p.grblSettings = {32: ["1" if laser else "0", ""], 110: ["1000", ""], 111: ["1000", ""], 112: ["300", ""],
                       130: ["400", ""], 131: ["400", ""], 132: ["50", ""]}

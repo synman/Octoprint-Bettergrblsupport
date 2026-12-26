@@ -310,6 +310,7 @@ def on_event(_plugin, event, payload):
     # - CONNECTING
     if event == Events.CONNECTING:
         _plugin.connectionState = event
+        _plugin.boardKnown = False
         # let's make sure we don't have any commands queued up
         _plugin.grblCmdQueue.clear()
 
@@ -341,6 +342,7 @@ def on_event(_plugin, event, payload):
     if event in (Events.DISCONNECTING, Events.DISCONNECTED):
         _plugin.connectionState = event
         _plugin.handshakeSent = False
+        _plugin.boardKnown = False
         _plugin.grblState = "N/A"
         _plugin._plugin_manager.send_plugin_message(_plugin._identifier, dict(type="grbl_state", state="N/A"))
 
@@ -2358,6 +2360,7 @@ def controller_is_pre_one_dot_one(_plugin, version):
     _plugin._logger.info("the controller is older than Grbl 1.1 [%s]: no $J= jogs, realtime overrides or laser mode", version)
     _plugin._settings.set(["grblVersion"], _plugin.grblVersion)
     _plugin._settings.set(["grblSettingsText"], save_grbl_settings(_plugin))
+    _plugin._settings.set_boolean(["laserMode"], False)
     _plugin._settings.save(trigger_event=True)
 
 def is_grbl_esp32(_plugin):

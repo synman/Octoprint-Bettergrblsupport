@@ -134,6 +134,21 @@ class GrblVersion(unittest.TestCase):
                 self.assertEqual(p._printer.sent[0], "G1 F125.0")
                 self.assertEqual([c[:10] for c in p._printer.sent[1:5]], ["G1 G91 G21"] * 4)
 
+    def test_an_older_answer_ends_a_stored_laser_mode_too(self):
+        # no banner came: the answer to $I is the first word of the older board
+        p = self.asked(grblSettingsText="32|1|laser||110|500|x||")
+        p._settings.values["laserMode"] = True
+        self.answer(p, "[0.9j.20160726:]", "ok")
+        self.assertVersion(p, "[0.9j.20160726:]")
+        self.assertFalse(_bgs.is_laser_mode(p))
+        self.assertFalse(p._settings.get(["laserMode"]))
+        self.assertNotIn("32|", p._settings.get(["grblSettingsText"]))
+
+    def test_a_1_1_answer_leaves_the_laser_mode(self):
+        p = self.asked(grblSettingsText="32|1|laser||110|500|x||")
+        self.answer(p, *STORED.split(" "), "ok")
+        self.assertTrue(_bgs.is_laser_mode(p))
+
     def test_the_first_ever_connect_jogs_plain_until_the_answer(self):
         p = self.asked(grblVersion="unknown")
         self.assertEqual(self.jog(p), [JOG_PLAIN])
@@ -144,6 +159,101 @@ class GrblVersion(unittest.TestCase):
     def test_the_fluidnc_config_is_still_cleared_when_i_goes_out(self):
         p = self.asked(fluidYaml="name: shop")
         self.assertEqual((p.fluidYaml, p._settings.get(["fluidYaml"])), ("", ""))
+
+
+class Abort(Exception):
+    pass
+
+
+def abort(*told):
+    raise Abort(*told)
+
+
+class FrameWaitsForTheBoard(unittest.TestCase):
+    """A frame lights the weak laser and then moves. On a board that refuses the moves the beam stays on one spot, so no
+    frame goes out until this connection's board has said what it is: by its banner, or by its answer to ``$I``."""
+
+    make, ready, line = startup.EarlySettings.make, startup.EarlySettings.ready, startup.EarlySettings.line
+    asked, answer = GrblVersion.asked, GrblVersion.answer
+
+    FRAME = dict(length="10", width="10", origin="grblBottomLeft")
+    LASER = "32|1|laser||110|500|x||111|500|y||130|200|x||131|200|y||"
+
+    def connected(self, **changed):
+        """Connected with no banner: ``$I`` is out, its answer is not in."""
+        p = self.asked(**dict(dict(grblSettingsText=self.LASER), **changed))
+        p._file_manager = startup.types.SimpleNamespace(get_metadata=lambda storage, name: {"bgs_bounds": [0, 0, 10, 10]})
+        p._printer.get_current_job = lambda: {"file": {"origin": "local", "path": "x.gcode"}}
+        return p
+
+    def frame(self, p, command="frame"):
+        """(what the user is told, the lines sent)"""
+        del p._printer.sent[:]
+        with startup.mock.patch.object(startup.bgs.flask, "abort", abort), startup.mock.patch.object(_bgs, "send_realtime"):
+            try:
+                p.on_api_command(command, dict(self.FRAME))
+            except Abort as e:
+                return e.args, p._printer.sent
+        return None, p._printer.sent
+
+    def test_no_frame_goes_out_before_the_board_has_spoken(self):
+        for command in ("frame", "frameJob"):
+            with self.subTest(command):
+                p = self.connected()
+                told, sent = self.frame(p, command)
+                self.assertEqual((sent, p.grblCmdQueue), ([], []))
+                self.assertEqual(told, (400, "The controller has not said which version of Grbl it runs yet. Try again in a moment"))
+
+    def test_the_answer_lets_a_frame_through(self):
+        for lines, laser, move in ((STORED.split(" "), True, "$J=G91"), (["[0.9j.20160726:]"], False, "G1 G91")):
+            for command in ("frame", "frameJob"):
+                with self.subTest(lines[0], command=command):
+                    p = self.connected()
+                    self.answer(p, *lines, "ok")
+                    told, sent = self.frame(p, command)
+                    self.assertIsNone(told)
+                    self.assertEqual("M3 S1.0" in sent, laser)
+                    self.assertEqual(sent[2 if laser else 1][:3], move[:3])
+
+    def test_the_refusal_of_i_lets_a_frame_through(self):
+        for ignore in (False, True):
+            with self.subTest(ignoreErrors=ignore):
+                p = self.connected(ignoreErrors=ignore)
+                self.answer(p, "error: Bad number format")
+                told, sent = self.frame(p)
+                self.assertIsNone(told)
+                self.assertEqual([c[:6] for c in sent], ["G1 F12"] + ["G1 G91"] * 4)
+
+    def test_a_banner_lets_a_frame_through_before_the_answer(self):
+        for banner in ("Grbl 1.1h ['$' for help]", "Grbl 0.9j ['$' for help]"):
+            with self.subTest(banner):
+                p = self.connected()
+                self.answer(p, banner)
+                self.assertIsNone(self.frame(p)[0])
+
+    def test_what_the_last_board_said_does_not_count_for_the_next(self):
+        for event in (startup.bgs.Events.CONNECTING, startup.bgs.Events.DISCONNECTED):
+            with self.subTest(event):
+                p = self.connected()
+                self.answer(p, "Grbl 1.1h ['$' for help]")
+                with startup.mock.patch.multiple(startup.bgs.Events, create=True, PLUGIN_PLUGINMANAGER_UNINSTALL_PLUGIN="u",
+                                                 PLUGIN_PLUGINMANAGER_DISABLE_PLUGIN="d"):
+                    p.on_event(event, {})
+                p.grblState = "Idle"
+                self.assertEqual(self.frame(p)[1], [])
+
+    def test_a_lost_answer_is_asked_for_again(self):
+        # an error to $I (error:8, the board was busy) or silence says nothing of the version
+        p = self.connected()
+        self.answer(p, "error:8")
+        self.assertEqual(self.frame(p)[1], [])
+        p.whenConnected -= startup.bgs.TRACKED_REQUEST_TIMEOUT + 1
+        told, sent = self.frame(p)
+        self.assertEqual((told[0], sent), (400, ["$I"]))
+        self.line(p, "$I")
+        self.assertEqual(self.frame(p)[1], [])
+        self.answer(p, *STORED.split(" "), "ok")
+        self.assertIsNone(self.frame(p)[0])
 
 
 if __name__ == "__main__":

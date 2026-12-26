@@ -241,6 +241,8 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
         
         self.whenConnected = time.monotonic()
         self.handshakeSent = False
+        # this connection's board has said what it is, by its banner or its answer to $I (see on_api_command, frame)
+        self.boardKnown = False
 
         self.octoprintVersion = octoprint.server.VERSION
 
@@ -1332,6 +1334,7 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
         # Grbl 0.8 does not know $I and takes it for a setting number (1.1 sends numbers for errors, not this text)
         if line.lower().startswith("error: bad number format") and self.lastRequest[:1] == ["$I"]:
             _bgs.controller_is_pre_one_dot_one(self, "unknown")
+            self.boardKnown = True
 
         # look for an error
         if not self.ignoreErrors and line.lower().startswith('error:'):
@@ -1358,6 +1361,7 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
             version = re.match(r"Grbl (([01])\.(\d+)\S*)", line)
             if version and (int(version.group(2)), int(version.group(3))) < (1, 1):
                 _bgs.controller_is_pre_one_dot_one(self, version.group(1))
+            self.boardKnown = True
             # it all starts here
             return "ok " + line
 
@@ -1478,6 +1482,10 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
             if lastRequest.upper() in ("$I", "$BUILD/INFO") and not lastResponse.lower().startswith("error:"):
                 self.grblVersion = lastResponse.replace("\n", " ").replace("\r", "")
                 self._settings.set(["grblVersion"], self.grblVersion)
+                # no banner came: this answer is an older board's first word, and the stored laser mode is not its own
+                if self.grblVersion.startswith("[0."):
+                    _bgs.controller_is_pre_one_dot_one(self, self.grblVersion)
+                self.boardKnown = True
                 self._settings.save(trigger_event=True)
                 # trigger a fluidnc config download if fluid is detected
                 if self.fluidConfig is None and _bgs.is_grbl_fluidnc(self):
@@ -1646,6 +1654,13 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
         if not self._printer.is_ready() or self.grblState not in ("Idle", "Jog", "Check"):
             self._logger.debug("ignoring move related command - printer is not available")
             return
+
+        # a frame lights the weak laser and then moves: a board that refuses the moves would be left burning one spot
+        if command in ("frame", "frameJob") and not self.boardKnown:
+            # $I goes out at every connect. Its answer was lost, or was an error that says nothing of the version
+            if "$I" not in self.lastRequest and time.monotonic() - self.whenConnected > TRACKED_REQUEST_TIMEOUT:
+                self._printer.commands("$I")
+            return flask.abort(400, "The controller has not said which version of Grbl it runs yet. Try again in a moment")
 
         if command == "frame":
             length = _bgs.parse_distance(data.get("length"), "Frame length")

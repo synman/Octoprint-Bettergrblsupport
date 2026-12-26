@@ -155,7 +155,8 @@ that this early read writes nothing, and that nothing is read while the `_bgs` p
 the `$I` answer is in: a jog before the answer goes out as `$J=`, the answer replaces the version, silence or an error
 leaves it, and a first ever connect jogs with `G1` until the answer. It also pins the swap of a 1.1 board for an older
 one: the older board's banner, or its `error: Bad number format` to `$I`, ends the stored 1.1 version and laser mode, so
-jogs and framing go out as `G1` and the laser stays off. Expected tail: `Ran 11 tests` then `OK`.
+jogs and framing go out as `G1` and the laser stays off. And it pins that no frame goes out until this connection's
+board has said what it is, by its banner or its answer to `$I`. Expected tail: `Ran 19 tests` then `OK`.
 
 `tests/logs/test_log_secrets.py` runs the same way from `<repo>/tests/logs`. It pins that a Wi-Fi password or a
 notification token in a setting line never reaches the plugin's log. Expected tail: `Ran 7 tests` then `OK`.

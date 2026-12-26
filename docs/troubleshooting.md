@@ -84,6 +84,11 @@ The Control tab shows the alarm and its meaning from `static/txt/grbl_alarms.txt
 **Cause:** **Draw Frame** traces from where the head sits, with relative moves. A job in absolute coordinates (`G90`) runs where its own X and Y put it, wherever the head was parked.
 **Fix:** from 2.3.4, select the file and click **Frame at Job Position**, the button under **Draw Frame**. On an older version, jog to the job's lower left corner, the smallest X and Y in the file, pick the bottom left **Starting Position**, then **Draw Frame**.
 
+## Framing failed: The controller has not said which version of Grbl it runs yet
+
+**Cause:** framing lights the weak laser and then moves, and a board older than Grbl 1.1 refuses the moves of a newer one. So BGS sends no frame until the board has said what it is, by its start banner or its answer to `$I`. Most boards print the banner while OctoPrint connects, and you never see this message (proof: `boardKnown` in `octoprint_bettergrblsupport/__init__.py`, `FrameWaitsForTheBoard` in `tests/startup/test_grbl_version.py`).
+**Fix:** wait a second and try again. If it stays, the answer was lost: from 10 seconds after the connect, each try asks the board again. Send `$I` in the Terminal tab to see what the board answers.
+
 ## Frame at Job Position does not show
 
 **Cause:** the button shows only for a selected file with a fixed place: it says `G90` before its first X or Y move, moves on both axes, and never uses `G91`, `G20`, `G92`, `G10` or `G55` to `G59.3` (proof: `JOB_POSITION_SPOILERS` in `octoprint_bettergrblsupport/_bgs.py`). A file outside OctoPrint's local storage, such as one on the controller's SD card, never gets the button (proof: `job_bounds` in the same file).
