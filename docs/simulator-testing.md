@@ -162,6 +162,10 @@ board has said what it is, by its banner or its answer to `$I`. Expected tail: `
 OctoPrint its own serial settings and terminal filters back, on 1.11 and 2.0, and that a user's own filter stays.
 Expected tail: `Ran 5 tests` then `OK`.
 
+`tests/terminal/test_active_filters.py` runs the same way from `<repo>/tests/terminal`. It runs `bgs_terminal.js` in Node
+and pins that the ticked terminal filters are saved one save at a time, so a quick tick is not lost. Expected tail:
+`Ran 4 tests` then `OK`. Without `node` the tests are skipped.
+
 `tests/logs/test_log_secrets.py` runs the same way from `<repo>/tests/logs`. It pins that a Wi-Fi password or a
 notification token in a setting line never reaches the plugin's log. Expected tail: `Ran 7 tests` then `OK`.
 
