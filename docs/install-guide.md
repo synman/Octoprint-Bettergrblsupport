@@ -8,7 +8,7 @@ Terms used here are defined in the [glossary](glossary.md).
 - OctoPrint 1.11 or 2.0 is recommended. No code check blocks older Python 3 versions, but none were tested (proof: `grep -n is_octoprint_compatible octoprint_bettergrblsupport/_bgs.py`, which only branches on `>=2`). BGS 2.3.3 was tested on OctoPrint 1.11.8 with a Grbl laser, and on OctoPrint 2.0.0rc5 with the Grbl and FluidNC simulators ([simulator-testing.md](simulator-testing.md)).
 - Python 3.7 or later, the Python that runs OctoPrint (proof: `requires-python` in `pyproject.toml`).
 - No extra Python packages. BGS imports `flask`, `pyyaml` and `requests`, and OctoPrint installs all three (proof: `dependencies` in `pyproject.toml`, `tests/deps/test_dependencies.py`).
-- A Grbl controller on USB serial: Grbl 1.1, Grbl_Esp32 or FluidNC. Older Grbl (0.9) connects, but jogging, parking and some pause modes need 1.1.
+- A Grbl controller on USB serial: Grbl 1.1, Grbl_Esp32 or FluidNC. Older Grbl (0.8, 0.9) connects and jogs with plain `G1` moves, but cancelling a jog, laser mode, parking and some pause modes need 1.1.
 - Internet access from the OctoPrint host for the Plugin Manager install. A host with no internet installs from a copied archive (below).
 
 ## Install

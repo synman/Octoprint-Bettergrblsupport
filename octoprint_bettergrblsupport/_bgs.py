@@ -2342,6 +2342,24 @@ def is_grbl_one_dot_one(_plugin):
     _plugin._logger.debug(f"_bgs: is_grbl_one_dot_one result=[{oneDotOne}]")
     return oneDotOne
 
+def controller_is_pre_one_dot_one(_plugin, version):
+    """The controller has shown it is older than Grbl 1.1: what a newer one left in the settings is not in force.
+
+    ``$J=`` is an error there, and a realtime byte above 0x7F (jog cancel, overrides) becomes the first character of
+    the next line, which is then refused, an M5 included. Its ``$$`` has no $32, so nothing would correct a stored
+    laser mode, and framing would switch a spindle on. A newer version string is replaced by ``version``; one an older
+    board reported stays.
+    """
+    if is_grbl_one_dot_one(_plugin):
+        _plugin.grblVersion = version
+    elif 32 not in _plugin.grblSettings:
+        return
+    _plugin.grblSettings.pop(32, None)
+    _plugin._logger.info("the controller is older than Grbl 1.1 [%s]: no $J= jogs, realtime overrides or laser mode", version)
+    _plugin._settings.set(["grblVersion"], _plugin.grblVersion)
+    _plugin._settings.set(["grblSettingsText"], save_grbl_settings(_plugin))
+    _plugin._settings.save(trigger_event=True)
+
 def is_grbl_esp32(_plugin):
     oneDotOne = "VER:1." in _plugin.grblVersion and "VER:1.0" not in _plugin.grblVersion and "VER:1.1" not in _plugin.grblVersion
     _plugin._logger.debug(f"_bgs: is_grbl_esp32 result=[{oneDotOne}]")

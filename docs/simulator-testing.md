@@ -14,6 +14,7 @@ steps, marked as such).
 | Module | Models | Pin |
 |---|---|---|
 | `grbl_virtual.py` `GrblVirtual` | gnea/grbl 1.1h, stock 3-axis `DEFAULTS_GENERIC` build; `GrblVirtual(parking=True)` is the same build with `PARKING_ENABLE` | `bfb67f0` (`SRC`), `VERSION` 1.1h, `BUILD` 20190830 |
+| `grbl_old_virtual.py` `GrblOldVirtual(GrblVirtual)` | grbl/grbl 0.9j (`"0.9"`) and 0.8c (`"0.8"`): banner, `$` lines, error texts, realtime bytes and report forms. Motion and G-code checks are those of 1.1h, see its docstring | `9180094`, `86e7c97` |
 | `fluidnc_virtual.py` `FluidNCVirtual(GrblVirtual)` | bdring/FluidNC 3.9, "Default (Test Drive no I/O)" machine with a laser spindle (`spindle="none"` or `"pwm"` for a CNC one); no probe pin unless the constructor adds one (`probe_pin=True`) | `9b8236f` (`SRC`), declared as tag `v3.9.9`, `esp32-wifi` |
 | `octoprint_grblsim.py` | Single-file OctoPrint plugin that serves both as serial ports `GRBL_SIM` and `FLUIDNC_SIM` | n/a |
 
@@ -120,7 +121,9 @@ cd <repo>/tests/simulator
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_octoprint_grblsim
 ```
 
-Expected tail: `Ran 37 tests in 0.4s` then `OK`.
+Expected tail: `Ran 38 tests in 0.4s` then `OK`.
+
+`python3 -m unittest test_grbl_old_virtual` in the same folder covers the pre-1.1 boards. Expected tail: `Ran 8 tests` then `OK`.
 
 The plugin's own decision and bookkeeping tests need OctoPrint importable, so run them with a rig's interpreter:
 
@@ -150,7 +153,9 @@ that this early read writes nothing, and that nothing is read while the `_bgs` p
 
 `tests/startup/test_grbl_version.py` runs from the same folder. It pins that the stored Grbl version stays in force until
 the `$I` answer is in: a jog before the answer goes out as `$J=`, the answer replaces the version, silence or an error
-leaves it, and a first ever connect jogs with `G1` until the answer. Expected tail: `Ran 6 tests` then `OK`.
+leaves it, and a first ever connect jogs with `G1` until the answer. It also pins the swap of a 1.1 board for an older
+one: the older board's banner, or its `error: Bad number format` to `$I`, ends the stored 1.1 version and laser mode, so
+jogs and framing go out as `G1` and the laser stays off. Expected tail: `Ran 11 tests` then `OK`.
 
 `tests/logs/test_log_secrets.py` runs the same way from `<repo>/tests/logs`. It pins that a Wi-Fi password or a
 notification token in a setting line never reaches the plugin's log. Expected tail: `Ran 7 tests` then `OK`.

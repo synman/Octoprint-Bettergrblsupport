@@ -1329,6 +1329,10 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
         if line.lower().startswith('alarm:'):
             return _bgs.process_grbl_alarm(self, line)
 
+        # Grbl 0.8 does not know $I and takes it for a setting number (1.1 sends numbers for errors, not this text)
+        if line.lower().startswith("error: bad number format") and self.lastRequest[:1] == ["$I"]:
+            _bgs.controller_is_pre_one_dot_one(self, "unknown")
+
         # look for an error
         if not self.ignoreErrors and line.lower().startswith('error:'):
             return _bgs.process_grbl_error(self, line)
@@ -1350,6 +1354,10 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
         if line.startswith('Grbl'):
             # a cancel's reset is done: switch a laser off before anything else goes out (_bgs.cancel_motion)
             _bgs.laser_off_after_reset(self, "banner")
+            # a stored version may be another board's: an older one says so here, before any command can be sent
+            version = re.match(r"Grbl (([01])\.(\d+)\S*)", line)
+            if version and (int(version.group(2)), int(version.group(3))) < (1, 1):
+                _bgs.controller_is_pre_one_dot_one(self, version.group(1))
             # it all starts here
             return "ok " + line
 
