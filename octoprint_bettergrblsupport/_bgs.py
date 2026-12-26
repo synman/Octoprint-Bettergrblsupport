@@ -184,7 +184,7 @@ def cleanup_due_to_uninstall(_plugin, remove_profile=True):
     _plugin._settings.global_set(["appearance", "components", "order", "tab"], orderedTabs)
     _plugin._settings.global_set(["appearance", "components", "order", "sidebar"], orderedSidebar)
 
-    # add pretty much all of grbl to long running commands list
+    # take grbl's commands off the long running commands list; G4 and G30 are on OctoPrint's own list and stay
     longCmds = _plugin._settings.global_get(serial_settings_path(["longRunningCommands"]))
     if longCmds is None:
         longCmds = []
@@ -193,8 +193,6 @@ def cleanup_due_to_uninstall(_plugin, remove_profile=True):
         longCmds.remove("$H")
     if "G92" in longCmds:
         longCmds.remove("G92")
-    if "G30" in longCmds:
-        longCmds.remove("G30")
     if "G53" in longCmds:
         longCmds.remove("G53")
     if "G54" in longCmds:
@@ -229,8 +227,6 @@ def cleanup_due_to_uninstall(_plugin, remove_profile=True):
         longCmds.remove("G2")
     if "G3" in longCmds:
         longCmds.remove("G3")
-    if "G4" in longCmds:
-        longCmds.remove("G4")
 
     if "M3" in longCmds:
         longCmds.remove("M3")
@@ -252,14 +248,17 @@ def cleanup_due_to_uninstall(_plugin, remove_profile=True):
     _plugin._settings.global_set(serial_settings_path(["maxCommunicationTimeouts", "idle"]), 2)
     _plugin._settings.global_set(serial_settings_path(["maxCommunicationTimeouts", "long"]), 5)
     set_never_send_checksum(_plugin, False)
+    # we emptied this list; OctoPrint's own holds M110
+    if not _plugin._settings.global_get(serial_settings_path(["checksumRequiringCommands"])):
+        _plugin._settings.global_set(serial_settings_path(["checksumRequiringCommands"]), ["M110"])
     _plugin._settings.global_set(serial_settings_path(["encoding"]), "ascii")
     _plugin._settings.global_set_boolean(serial_settings_path(["sanityCheckTools"]), True)
 
-    # take our filters out of the terminal filters; the user's own stay. When none is left, drop the override
-    # so OctoPrint's own defaults (correct for whichever version is running) apply again
+    # take our filters out of the terminal filters and put OctoPrint's own back in front of the user's. When the user
+    # has none, drop the override so OctoPrint's defaults (correct for whichever version is running) apply again
     remaining = user_terminal_filters(_plugin._settings.global_get(["terminalFilters"]))
     if remaining:
-        _plugin._settings.global_set(["terminalFilters"], remaining)
+        _plugin._settings.global_set(["terminalFilters"], default_settings.get("terminalFilters", []) + remaining)
     else:
         _plugin._settings.global_remove(["terminalFilters"])
 

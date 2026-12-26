@@ -69,9 +69,9 @@ To leave Release Candidate or Development, pick Stable again, or untick "Subscri
 1. Open **Settings > Plugin Manager**.
 2. Click the trash icon beside Better Grbl Support, then restart OctoPrint.
 
-On uninstall BGS puts back what its first start changed (proof: `cleanup_due_to_uninstall` in `octoprint_bettergrblsupport/_bgs.py`). It restores model size detection, SD support and Printer Safety Check, and shows the Temperature tab again. It reselects your old printer profile, or `_default`, and deletes `_bgs`. It also takes its commands off the long running list, re-enables the GCode Viewer plugin and tab, and takes Framing off the sidebar order.
+On uninstall, or when you disable it in the Plugin Manager, BGS puts back what its first start changed (proof: `cleanup_due_to_uninstall` in `octoprint_bettergrblsupport/_bgs.py`, `tests/startup/test_cleanup.py`). It restores model size detection, SD support and Printer Safety Check, and shows the Temperature tab again. It reselects your old printer profile, or `_default`, and deletes `_bgs`. It turns checksums back on, takes its commands off the long running list, puts OctoPrint's terminal filters back beside your own, re-enables the GCode Viewer plugin and tab, and takes Framing off the sidebar order.
 
-Uninstall does not undo three things. Checksums stay off: re-enable them under Settings > Serial Connection if your next printer needs them. The Control tab stays first in the tab order. Settings you changed by hand stay as you left them.
+Uninstall does not undo the tab order: the Control tab stays first, and the Terminal stays ahead of the GCode Viewer. The serial settings go back to OctoPrint's defaults, so set again any you had changed yourself before you installed BGS, such as the encoding.
 
 ## Keep this current
 

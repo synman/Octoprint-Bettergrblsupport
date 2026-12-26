@@ -19,7 +19,7 @@ Here are some of bgs's capabilities (as of v2.3.4):
 * Detects and automatically supports Grbl 1.1 Jogging
 * Fully integrates with Octoprint Start/Pause/Resume/Cancel operations
 * Pause stops a laser at once; for a spindle it finishes the buffered moves and lifts Z (default), parks the tool with the controller's own safety-door parking (opt-in, when the controller has it), or stops at once without lifting; see [docs/pause-resume.md](docs/pause-resume.md)
-* Most global configuration changes to Octoprint are reverted on uninstall. The checksum setting and Control tab order stay; see [docs/install-guide.md](docs/install-guide.md#uninstall)
+* Most global configuration changes to Octoprint are reverted on uninstall. The tab order stays; see [docs/install-guide.md](docs/install-guide.md#uninstall)
 * All conversions of typical marlin/repetier/etc commands to Grbl are preset
 * Disables Octoprint functions which interfere with Grbl
 * Draws Grbl files in the built-in GCode Viewer the way Grbl moves them (see [GCode Viewer](#gcode-viewer)); hiding the viewer tab is optional
