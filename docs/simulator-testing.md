@@ -143,6 +143,11 @@ says what the pause ones pin.
 `tests/framing/test_job_framing.py` runs the same way from `<repo>/tests/framing`. It pins **Frame at Job Position**: which
 files the scan gives a fixed place, the selected job's corners, the moves the frame sends and the `frameJob` API command.
 
+`tests/startup/test_early_settings.py` runs the same way from `<repo>/tests/startup`. It pins that the user's settings are
+in force before OctoPrint opens the port, not only after `on_after_startup`: the first `M8`, `M9`, jog and handshake lines,
+that this early read writes nothing, and that nothing is read while the `_bgs` profile is not active. Expected tail:
+`Ran 7 tests` then `OK`.
+
 `tests/logs/test_log_secrets.py` runs the same way from `<repo>/tests/logs`. It pins that a Wi-Fi password or a
 notification token in a setting line never reaches the plugin's log. Expected tail: `Ran 7 tests` then `OK`.
 

@@ -333,6 +333,13 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
     def initialize(self):
         self._logger.addFilter(_bgs.SecretFilter())
 
+    # called once the settings are read and migrated, before OctoPrint connects or answers a request.
+    # on_after_startup is too late: the port can be open by then, and the first lines would go by the defaults
+    def on_settings_initialized(self):
+        # let's only do stuff if our profile is selected
+        if self._printer_profile_manager.get_current_or_default()["id"] == "_bgs":
+            self._load_config()
+
     def on_after_startup(self):
         self._logger.debug("__init__: on_after_startup")
 
@@ -359,82 +366,12 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
             self._logger.info("bgs printer profile is not active")
             return
 
-        # initialize all of our settings
-        self.hideTempTab = self._settings.get_boolean(["hideTempTab"])
-        self.hideGCodeTab = self._settings.get_boolean(["hideGCodeTab"])
-
-        self.helloCommand = self._settings.get(["hello"])
-        self.statusCommand = self._settings.get(["statusCommand"])
-        self.dwellCommand = self._settings.get(["dwellCommand"])
-        self.positionCommand = self._settings.get(["positionCommand"])
-        self.suppressM105 = self._settings.get_boolean(["suppressM105"])
-        self.suppressM114 = self._settings.get_boolean(["suppressM114"])
-        self.suppressM115 = self._settings.get_boolean(["suppressM115"])
-        self.suppressM110 = self._settings.get_boolean(["suppressM110"])
-        self.suppressM400 = self._settings.get_boolean(["suppressM400"])
-        self.disablePolling = self._settings.get_boolean(["disablePolling"])
-
-        self.disableModelSizeDetection = self._settings.get_boolean(["disableModelSizeDetection"])
-        self.neverSendChecksum = self._settings.get_boolean(["neverSendChecksum"])
-
-        self.reOrderSidebar = self._settings.get_boolean(["reOrderSidebar"])
-
-        self.overrideM8 = self._settings.get_boolean(["overrideM8"])
-        self.overrideM9 = self._settings.get_boolean(["overrideM9"])
-        self.delayM9 = self._settings.get_boolean(["delayM9"])
-        self.m8Command = self._settings.get(["m8Command"])
-        self.m9Command = self._settings.get(["m9Command"])
-
-        self.ignoreErrors = self._settings.get(["ignoreErrors"])
-        self.doSmoothie = self._settings.get(["doSmoothie"])
-
-        self.weakLaserValue = float(self._settings.get(["weakLaserValue"]))
-        self.framingPercentOfMaxSpeed = float(self._settings.get(["framingPercentOfMaxSpeed"]))
-
-        self.grblSettingsText = self._settings.get(["grblSettingsText"])
-        self.grblVersion = self._settings.get(["grblVersion"])
-
-        self.zProbeOffset = float(self._settings.get(["zProbeOffset"]))
-        self.zProbeTravel = float(self._settings.get(["zProbeTravel"]))
-        self.zProbeEndPos = float(self._settings.get(["zProbeEndPos"]))
+        self._load_config()
 
         # hardcoded global settings -- should revisit how I manage these
         self._settings.global_set_boolean(["feature", "modelSizeDetection"], not self.disableModelSizeDetection)
         self._settings.global_set_boolean(["feature", "sdSupport"], False)
         _bgs.set_never_send_checksum(self, self.neverSendChecksum)
-
-        self.autoSleep = self._settings.get_boolean(["autoSleep"])
-        self.autoSleepInterval = round(float(self._settings.get(["autoSleepInterval"])))
-
-        self.autoCooldown = self._settings.get_boolean(["autoCooldown"])
-        self.autoCooldownFrequency = round(float(self._settings.get(["autoCooldownFrequency"])))
-        self.autoCooldownDuration = round(float(self._settings.get(["autoCooldownDuration"])))
-
-        self.pauseParking = self._settings.get_boolean(["pauseParking"])
-        self.pauseMode = "hold" if self._settings.get(["pauseMode"]) == "hold" else "drain"
-        self.pauseCoolantOff = self._settings.get_boolean(["pauseCoolantOff"])
-
-        self.invertX = -1 if self._settings.get_boolean(["invertX"]) else 1
-        self.invertY = -1 if self._settings.get_boolean(["invertY"]) else 1
-        self.invertZ = -1 if self._settings.get_boolean(["invertZ"]) else 1
-        self._logger.debug(f"axis inversion X=[{self.invertX}] Y=[{self.invertY}] Z=[{self.invertZ}]")
-
-        self.hasA = self._settings.get_boolean(["hasA"])
-        self.hasB = self._settings.get_boolean(["hasB"])
-
-        self.originOffsets = self._settings.get_boolean(["originOffsets"])
-        self.originXOffset = float(self._settings.get(["originXOffset"]))
-        self.originYOffset = float(self._settings.get(["originYOffset"]))
-        self.originZOffset = float(self._settings.get(["originZOffset"]))
-
-        self.fluidAutoReport = self._settings.get_boolean(["fluidAutoReport"])
-        self.autoReportInterval = self._settings.get(["autoReportInterval"])
-
-        fluidYaml = self._settings.get(["fluidYaml"])
-        if fluidYaml is not None and len(fluidYaml) > 0:
-            self.fluidYaml = yaml.safe_load(fluidYaml)
-
-        self.fluidSettings = self._settings.get(["fluidSettings"])
 
         if self.neverSendChecksum:
             self._settings.global_set(_bgs.serial_settings_path(["checksumRequiringCommands"]), [])
@@ -623,11 +560,83 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
             src = os.path.dirname(os.path.realpath(__file__)) + os.path.sep + "static" + os.path.sep + "txt" + os.path.sep + "afterPrinterConnected"
             copyfile(src, currentConnectedScript)
 
-        _bgs.load_grbl_settings(self)
-
         if restart_required:
             self._plugin_manager.send_plugin_message(self._identifier, dict(type="restart_required"))
 
+    # only reads our settings, writes none: it also runs before the server is up
+    def _load_config(self):
+        self.hideTempTab = self._settings.get_boolean(["hideTempTab"])
+        self.hideGCodeTab = self._settings.get_boolean(["hideGCodeTab"])
+
+        self.helloCommand = self._settings.get(["hello"])
+        self.statusCommand = self._settings.get(["statusCommand"])
+        self.dwellCommand = self._settings.get(["dwellCommand"])
+        self.positionCommand = self._settings.get(["positionCommand"])
+        self.suppressM105 = self._settings.get_boolean(["suppressM105"])
+        self.suppressM114 = self._settings.get_boolean(["suppressM114"])
+        self.suppressM115 = self._settings.get_boolean(["suppressM115"])
+        self.suppressM110 = self._settings.get_boolean(["suppressM110"])
+        self.suppressM400 = self._settings.get_boolean(["suppressM400"])
+        self.disablePolling = self._settings.get_boolean(["disablePolling"])
+
+        self.disableModelSizeDetection = self._settings.get_boolean(["disableModelSizeDetection"])
+        self.neverSendChecksum = self._settings.get_boolean(["neverSendChecksum"])
+
+        self.reOrderSidebar = self._settings.get_boolean(["reOrderSidebar"])
+
+        self.overrideM8 = self._settings.get_boolean(["overrideM8"])
+        self.overrideM9 = self._settings.get_boolean(["overrideM9"])
+        self.delayM9 = self._settings.get_boolean(["delayM9"])
+        self.m8Command = self._settings.get(["m8Command"])
+        self.m9Command = self._settings.get(["m9Command"])
+
+        self.ignoreErrors = self._settings.get(["ignoreErrors"])
+        self.doSmoothie = self._settings.get(["doSmoothie"])
+
+        self.weakLaserValue = float(self._settings.get(["weakLaserValue"]))
+        self.framingPercentOfMaxSpeed = float(self._settings.get(["framingPercentOfMaxSpeed"]))
+
+        self.grblSettingsText = self._settings.get(["grblSettingsText"])
+        self.grblVersion = self._settings.get(["grblVersion"])
+
+        self.zProbeOffset = float(self._settings.get(["zProbeOffset"]))
+        self.zProbeTravel = float(self._settings.get(["zProbeTravel"]))
+        self.zProbeEndPos = float(self._settings.get(["zProbeEndPos"]))
+
+        self.autoSleep = self._settings.get_boolean(["autoSleep"])
+        self.autoSleepInterval = round(float(self._settings.get(["autoSleepInterval"])))
+
+        self.autoCooldown = self._settings.get_boolean(["autoCooldown"])
+        self.autoCooldownFrequency = round(float(self._settings.get(["autoCooldownFrequency"])))
+        self.autoCooldownDuration = round(float(self._settings.get(["autoCooldownDuration"])))
+
+        self.pauseParking = self._settings.get_boolean(["pauseParking"])
+        self.pauseMode = "hold" if self._settings.get(["pauseMode"]) == "hold" else "drain"
+        self.pauseCoolantOff = self._settings.get_boolean(["pauseCoolantOff"])
+
+        self.invertX = -1 if self._settings.get_boolean(["invertX"]) else 1
+        self.invertY = -1 if self._settings.get_boolean(["invertY"]) else 1
+        self.invertZ = -1 if self._settings.get_boolean(["invertZ"]) else 1
+        self._logger.debug(f"axis inversion X=[{self.invertX}] Y=[{self.invertY}] Z=[{self.invertZ}]")
+
+        self.hasA = self._settings.get_boolean(["hasA"])
+        self.hasB = self._settings.get_boolean(["hasB"])
+
+        self.originOffsets = self._settings.get_boolean(["originOffsets"])
+        self.originXOffset = float(self._settings.get(["originXOffset"]))
+        self.originYOffset = float(self._settings.get(["originYOffset"]))
+        self.originZOffset = float(self._settings.get(["originZOffset"]))
+
+        self.fluidAutoReport = self._settings.get_boolean(["fluidAutoReport"])
+        self.autoReportInterval = self._settings.get(["autoReportInterval"])
+
+        fluidYaml = self._settings.get(["fluidYaml"])
+        if fluidYaml is not None and len(fluidYaml) > 0:
+            self.fluidYaml = yaml.safe_load(fluidYaml)
+
+        self.fluidSettings = self._settings.get(["fluidSettings"])
+
+        _bgs.load_grbl_settings(self)
 
     def get_settings_version(self):
         self._logger.debug("__init__: get_settings_version")
