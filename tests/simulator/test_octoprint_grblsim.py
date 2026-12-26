@@ -170,7 +170,7 @@ class ErrorEscapeFluidNC(ErrorEscape):
 class MachineOptions(unittest.TestCase):
     """Environment variables that shape the machine the serial factory builds (parking and pause tests)."""
 
-    ENV = ("GRBL_SIM_GRBL_PARKING", "GRBL_SIM_GRBL_HOMING", "GRBL_SIM_GRBL_LASER", "GRBL_SIM_TRACE",
+    ENV = ("GRBL_SIM_GRBL_PARKING", "GRBL_SIM_GRBL_HOMING", "GRBL_SIM_GRBL_LASER", "GRBL_SIM_TRACE", "GRBL_SIM_GRBL_VERSION",
            "GRBL_SIM_FLUIDNC_SPINDLE", "GRBL_SIM_FLUIDNC_HOMING",
            "GRBL_SIM_FLUIDNC_PARKING", "GRBL_SIM_FLUIDNC_SPINUP_MS")
 
@@ -231,6 +231,16 @@ class MachineOptions(unittest.TestCase):
     def test_grbl_laser_mode(self):
         self.environ["GRBL_SIM_GRBL_LASER"] = "1"
         self.assertIn(b"$32=1\r\n", self.ask(self.open("GRBL_SIM"), "$$\n"))
+
+    def test_an_older_board(self):
+        for value, banner in (("0.9", b"0.9j"), ("0.8", b"0.8c"), ("1.1", b"1.1h")):
+            self.environ["GRBL_SIM_GRBL_VERSION"] = value
+            port = sim_plugin.__plugin_hooks__["octoprint.comm.transport.serial.factory"](None, "GRBL_SIM", 115200, 0.05)
+            self.addCleanup(port.close)
+            self.assertEqual(drain(port)[1], b"Grbl %s ['$' for help]\r\n" % banner)
+        self.environ["GRBL_SIM_GRBL_VERSION"] = "0.7"
+        with self.assertRaises(KeyError):
+            self.open("GRBL_SIM")
 
     def test_trace_file_gets_the_machine_state(self):
         import json

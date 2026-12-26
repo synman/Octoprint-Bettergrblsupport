@@ -3,7 +3,7 @@
 
 Single-file plugin.  It exposes two serial ports to OctoPrint's connection panel:
 
-* ``GRBL_SIM``    -> ``GrblVirtual``    (gnea/grbl 1.1h port, ``grbl_virtual.py``)
+* ``GRBL_SIM``    -> ``GrblVirtual``    (gnea/grbl 1.1h port, ``grbl_virtual.py``), or an older Grbl, see below
 * ``FLUIDNC_SIM`` -> ``FluidNCVirtual`` (FluidNC 3.9 port, ``fluidnc_virtual.py``)
 
 Modelled on OctoPrint's Virtual Printer plugin: the hooks are
@@ -11,7 +11,7 @@ Modelled on OctoPrint's Virtual Printer plugin: the hooks are
 ``octoprint.comm.protocol.atcommand.sending`` (bridges ``@SIM`` lines OctoPrint consumes itself).
 Any other port name makes the factory return ``None`` so OctoPrint falls through to the next factory.
 
-The two firmware ports live next to this file (``tests/simulator``).  The module puts its own real directory
+The firmware ports live next to this file (``tests/simulator``).  The module puts its own real directory
 on ``sys.path`` (symlink-safe), so symlinking this one file into ``<OctoPrint basedir>/plugins/`` works.
 
 FluidNC axis letters: environment ``GRBL_SIM_FLUIDNC_AXES`` wins when set, else the plugin setting
@@ -23,6 +23,8 @@ Parking and pause tests (environment wins over the plugin setting of the same na
 ``GRBL_SIM_GRBL_PARKING=1`` [``grbl_parking``] builds ``GRBL_SIM`` with ``PARKING_ENABLE`` (``[OPT:VP,15,128]``);
 ``GRBL_SIM_GRBL_HOMING=1`` [``grbl_homing``] powers it up with ``$22=1`` (Alarm until ``$X`` or ``$H``);
 ``GRBL_SIM_GRBL_LASER=1`` [``grbl_laser``] powers it up with ``$32=1`` (laser mode);
+``GRBL_SIM_GRBL_VERSION=0.9|0.8`` [``grbl_version``] puts an older board there (``grbl_old_virtual.py``: 0.9j or 0.8c,
+which have no parking and no laser mode); empty or ``1.1`` is the stock 1.1h;
 ``GRBL_SIM_TRACE=<file>`` [``trace_file``] appends one JSON line every 0.2 s, and at every change of state, while a port is open (``t`` epoch seconds,
 ``state`` as a status report names it, ``mpos`` machine position, ``spindle`` 0 off / 1 CW / 2 CCW), the machine's own
 view for a test that cannot poll it (OctoPrint suppresses status requests while a job runs);
@@ -104,6 +106,7 @@ ENV_FLUIDNC_HTTP_PORT = "GRBL_SIM_FLUIDNC_HTTP_PORT"
 ENV_GRBL_PARKING = "GRBL_SIM_GRBL_PARKING"
 ENV_GRBL_HOMING = "GRBL_SIM_GRBL_HOMING"
 ENV_GRBL_LASER = "GRBL_SIM_GRBL_LASER"
+ENV_GRBL_VERSION = "GRBL_SIM_GRBL_VERSION"
 ENV_TRACE = "GRBL_SIM_TRACE"
 TRACE_INTERVAL = 0.2
 ENV_FLUIDNC_SPINDLE = "GRBL_SIM_FLUIDNC_SPINDLE"
@@ -415,7 +418,7 @@ class GrblSimPlugin(_SettingsPlugin):
 
     def get_settings_defaults(self):
         return {"fluidnc_axes": DEFAULT_FLUIDNC_AXES, "fluidnc_probe_pin": True, "grbl_parking": False,
-                "grbl_homing": False, "grbl_laser": False, "trace_file": "",
+                "grbl_homing": False, "grbl_laser": False, "grbl_version": "", "trace_file": "",
                 "fluidnc_spindle": "laser", "fluidnc_homing": "", "fluidnc_parking": False,
                 "fluidnc_spinup_ms": 0}
 
@@ -464,10 +467,15 @@ class GrblSimPlugin(_SettingsPlugin):
     def serial_factory(self, comm_instance, port, baudrate, read_timeout, *args, **kwargs):
         if port == GRBL_PORT:
             from grbl_virtual import BIT_LASER_MODE, GrblVirtual
-            sim = GrblVirtual(parking=self._flag(ENV_GRBL_PARKING, "grbl_parking"),
-                              homing=self._flag(ENV_GRBL_HOMING, "grbl_homing"))
-            if self._flag(ENV_GRBL_LASER, "grbl_laser"):
-                sim.settings.flags |= BIT_LASER_MODE
+            homing = self._flag(ENV_GRBL_HOMING, "grbl_homing")
+            version = str(self._option(ENV_GRBL_VERSION, "grbl_version", "1.1"))
+            if version == "1.1":
+                sim = GrblVirtual(parking=self._flag(ENV_GRBL_PARKING, "grbl_parking"), homing=homing)
+                if self._flag(ENV_GRBL_LASER, "grbl_laser"):
+                    sim.settings.flags |= BIT_LASER_MODE
+            else:
+                from grbl_old_virtual import GrblOldVirtual
+                sim = GrblOldVirtual(version, homing=homing)
         elif port == FLUIDNC_PORT:
             from fluidnc_virtual import FluidNCVirtual
             web = self._fluidnc_web()

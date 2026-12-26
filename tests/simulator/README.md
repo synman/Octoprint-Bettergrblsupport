@@ -6,9 +6,11 @@ sources is the goal.
 | File | What it is |
 |---|---|
 | `grbl_virtual.py` | `GrblVirtual`, a port of gnea/grbl 1.1h (pinned `bfb67f0`). `GrblVirtual(parking=True)` is the same build with `PARKING_ENABLE` (safety-door parking motions, `[OPT:VP,...]`); `homing=True` powers it up with `$22=1`. |
+| `grbl_old_virtual.py` | `GrblOldVirtual(GrblVirtual)`, a board from before 1.1: `"0.9"` is grbl/grbl 0.9j (pinned `9180094`), `"0.8"` is 0.8c (pinned `86e7c97`). It refuses `$J=` as they do. Its docstring lists what it does not model. |
 | `fluidnc_virtual.py` | `FluidNCVirtual(GrblVirtual)`, a port of FluidNC 3.9 (pinned `9b8236f`). Every emitting method cites `Source: <file>:<function> @ 9b8236f (lines a-b)`. Parking is the runtime `parking:` config section (`Parking.cpp`); `spindle="pwm"` gives a CNC spindle with `spinup_ms`/`spindown_ms`. |
 | `fluidnc_web.py` | `FluidNCWebServer`, a port of FluidNC's WebUI `/files` endpoint (`WebUIServer.cpp` @ `9b8236f`): multipart upload into the simulator's LocalFS, file list JSON, delete and rename. It is what Better Grbl Support's HTTP config save talks to. |
 | `test_fluidnc_web.py` | Unit tests for `fluidnc_web.py` against a real `FluidNCVirtual`. |
+| `test_grbl_old_virtual.py` | Unit tests for `grbl_old_virtual.py`, with the bytes quoted from the C sources. |
 | `test_grbl_virtual.py`, `test_fluidnc_virtual.py` | Byte-exact unit tests named by census id, plus an optional corpus stream. |
 | `octoprint_grblsim.py` | Single-file OctoPrint plugin that exposes both ports as serial ports. |
 | `test_octoprint_grblsim.py` | Unit tests for the plugin's serial wrapper (the `@SIM ERROR` fault escape, over both ports) and for the environment options the serial factory reads. |
@@ -17,7 +19,7 @@ sources is the goal.
 
 ```
 cd tests/simulator
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_grbl_virtual test_fluidnc_virtual test_fluidnc_web
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_grbl_virtual test_grbl_old_virtual test_fluidnc_virtual test_fluidnc_web
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_octoprint_grblsim     # the serial wrapper, about 6 s
 ```
 
@@ -48,6 +50,7 @@ Hooks: `octoprint.comm.transport.serial.factory` (returns `None` for any other p
 | env `GRBL_SIM_GRBL_PARKING`, else plugin setting `grbl_parking` | Build `GRBL_SIM` with `PARKING_ENABLE`: `$I` reports `[OPT:VP,15,128]` and a safety-door byte (`0x84`) retracts Z as `protocol_exec_rt_suspend` does (needs `$22=1` and laser mode off; pull-out 5 mm at 100 mm/min with the spindle on, spindle off, fast to machine Z -5 at 500 mm/min; resume restores, waits 4 s, plunges). | off |
 | env `GRBL_SIM_GRBL_HOMING`, else `grbl_homing` | Power `GRBL_SIM` up with `$22=1`: it starts in Alarm until `$X` or `$H`. | off |
 | env `GRBL_SIM_GRBL_LASER`, else `grbl_laser` | Power `GRBL_SIM` up with `$32=1` (laser mode). | off |
+| env `GRBL_SIM_GRBL_VERSION`, else `grbl_version` | `0.9` or `0.8` puts an older board on `GRBL_SIM` (no parking, no laser mode). Anything else but `1.1` makes the connection fail. | `1.1` |
 | env `GRBL_SIM_FLUIDNC_SPINDLE`, else `fluidnc_spindle` | FluidNC spindle: `laser` (a `laser` section), `none` (`NoSpindle`) or `pwm` (a `PWM` section: CNC spindle, speed map 0..10000, `spinup_ms`, `spindown_ms`). | `laser` |
 | env `GRBL_SIM_FLUIDNC_HOMING`, else `fluidnc_homing` | Axes that get a homing cycle in the FluidNC config, for example `XYZ` (the machine then starts in `ALARM:14` until `$X`). Parking needs one on its axis. | none |
 | env `GRBL_SIM_FLUIDNC_PARKING`, else `fluidnc_parking` | Set `parking: enable: true` in the FluidNC config (`$/parking/enable`). | off |
@@ -60,7 +63,7 @@ rig can reconfigure the next connection without a restart: `POST /api/settings
 {"plugins": {"octoprint_grblsim": {"grbl_parking": true}}}`. Each connection builds a new machine, so a `$22=1` or a
 `parking` edit typed into the terminal is gone after a reconnect; the options above are the way to keep them.
 
-`GRBL_SIM` is always the stock three-axis XYZ build (with or without parking).
+`GRBL_SIM` is always a three-axis XYZ build.
 
 The web server is one per OctoPrint process and serves whichever `FLUIDNC_SIM` connection is current; its LocalFS
 is that connection's, so it starts from the default `config.yaml` on every connect. Check it with
