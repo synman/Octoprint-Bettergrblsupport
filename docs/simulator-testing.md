@@ -148,6 +148,10 @@ in force before OctoPrint opens the port, not only after `on_after_startup`: the
 that this early read writes nothing, and that nothing is read while the `_bgs` profile is not active. Expected tail:
 `Ran 7 tests` then `OK`.
 
+`tests/startup/test_grbl_version.py` runs from the same folder. It pins that the stored Grbl version stays in force until
+the `$I` answer is in: a jog before the answer goes out as `$J=`, the answer replaces the version, silence or an error
+leaves it, and a first ever connect jogs with `G1` until the answer. Expected tail: `Ran 6 tests` then `OK`.
+
 `tests/logs/test_log_secrets.py` runs the same way from `<repo>/tests/logs`. It pins that a Wi-Fi password or a
 notification token in a setting line never reaches the plugin's log. Expected tail: `Ran 7 tests` then `OK`.
 

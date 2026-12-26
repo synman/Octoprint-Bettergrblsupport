@@ -1165,11 +1165,10 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
                 _bgs.babystep_offset(self, self.grblCoordinateSystem, "B", float(match.groups(1)[0]))
             return (None,)
 
-        # grbl version info
+        # grbl version info: the stored version stays in force until the answer is in, or a jog sent before it would
+        # go out as a plain G1 and leave the controller in G91
         if cmd.upper().startswith("$I"):
-            self.grblVersion = ""
             self.fluidYaml = ""
-            self._settings.set(["grblVersion"], self.grblVersion)
             self._settings.set(["fluidYaml"], self.fluidYaml)
             self._settings.save(trigger_event=True)
 
@@ -1467,8 +1466,8 @@ class BetterGrblSupportPlugin(octoprint.plugin.SettingsPlugin,
 
                 self._logger.debug(f"offsets: [{self.offsets}]")
 
-            # grbl version signatures
-            if lastRequest.upper() in ("$I", "$BUILD/INFO"):
+            # grbl version signatures (with ignoreErrors on, an error gets this far: it is no version)
+            if lastRequest.upper() in ("$I", "$BUILD/INFO") and not lastResponse.lower().startswith("error:"):
                 self.grblVersion = lastResponse.replace("\n", " ").replace("\r", "")
                 self._settings.set(["grblVersion"], self.grblVersion)
                 self._settings.save(trigger_event=True)
